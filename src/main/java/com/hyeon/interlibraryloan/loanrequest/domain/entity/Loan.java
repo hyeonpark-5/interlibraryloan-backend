@@ -1,6 +1,7 @@
 package com.hyeon.interlibraryloan.loanrequest.domain.entity;
 
 import com.hyeon.interlibraryloan.common.entity.BaseTimeEntity;
+import com.hyeon.interlibraryloan.library.domain.entity.Library;
 import com.hyeon.interlibraryloan.member.domain.entity.Patron;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -53,6 +54,11 @@ public class Loan extends BaseTimeEntity {
 	@Column(name = "returned_at")
 	private Instant returnedAt;
 
+	/** 반납받은 도서관. 상호대차 참여 도서관이면 어디서나 반납할 수 있다 */
+	@ManyToOne(fetch = FetchType.LAZY)
+	@JoinColumn(name = "returned_library_id")
+	private Library returnedLibrary;
+
 	private Loan(LoanRequest loanRequest, Patron receivedBy, Instant checkedOutAt, LocalDate dueDate) {
 		this.loanRequest = Objects.requireNonNull(loanRequest, "loanRequest");
 		this.receivedBy = Objects.requireNonNull(receivedBy, "receivedBy");
@@ -64,8 +70,9 @@ public class Loan extends BaseTimeEntity {
 		return new Loan(loanRequest, receivedBy, checkedOutAt, dueDate);
 	}
 
-	/** 요청관에 반납했다. */
-	public void markReturned(Instant returnedAt) {
+	/** 반납했다. 누가 가져왔는지는 따지지 않는다. 대신 반납해도 된다. */
+	public void markReturned(Library returnedLibrary, Instant returnedAt) {
+		Objects.requireNonNull(returnedLibrary, "returnedLibrary");
 		Objects.requireNonNull(returnedAt, "returnedAt");
 		if (this.returnedAt != null) {
 			throw new IllegalStateException("이미 반납된 대출입니다");
@@ -74,6 +81,13 @@ public class Loan extends BaseTimeEntity {
 			throw new IllegalArgumentException("반납 시각은 대출 시각보다 빠를 수 없습니다");
 		}
 		this.returnedAt = returnedAt;
+		this.returnedLibrary = returnedLibrary;
+	}
+
+	/** 제공관에서 반납받았는가. 그렇다면 회송 없이 바로 완료한다 */
+	public boolean isReturnedAtLendingLibrary() {
+		return returnedLibrary != null
+				&& Objects.equals(returnedLibrary.getId(), loanRequest.getLendingLibrary().getId());
 	}
 
 	public boolean isReturned() {

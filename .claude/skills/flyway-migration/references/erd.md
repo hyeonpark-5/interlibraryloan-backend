@@ -79,9 +79,11 @@ Spring Batch 메타 테이블은 7단계에서 Flyway로 추가한다.
 **loan_request_history** (추가 전용, updated_at 없음): id bigint PK · loan_request_id FK NN · from_status varchar(20) · to_status varchar(20) NN · action varchar(30) NN CK(REQUEST, SHIP, MARK_UNFULFILLABLE, CANCEL, ARRIVE, CHECK_OUT, EXPIRE_PICKUP, CHECK_IN, REPORT_LOST, RETURN_SHIP, COMPLETE) · actor_type varchar(20) NN CK(PATRON, LIBRARIAN, SYSTEM) · actor_user_id FK · note varchar(500) · occurred_at timestamptz NN
 - CK: actor_type = SYSTEM 이면 actor_user_id null, 아니면 not null
 
-**shipment**: id bigint PK · loan_request_id FK NN · direction varchar(10) NN CK(OUTBOUND, RETURN) · tracking_no varchar(50) · shipped_at timestamptz NN · received_at timestamptz CK>=shipped_at · UK(loan_request_id, direction)
+**shipment**: id bigint PK · loan_request_id FK NN · direction varchar(10) NN CK(OUTBOUND, RETURN) · from_library_id FK NN · to_library_id FK NN · tracking_no varchar(50) · shipped_at timestamptz NN · received_at timestamptz CK>=shipped_at · condition_note varchar(500) (보낼 때 자료 상태) · UK(loan_request_id, direction)
+- CK from_library_id <> to_library_id. 발송은 제공관에서 요청관으로, 회송은 반납받은 도서관(미수령이면 요청관)에서 제공관으로
 
-**loan**: loan_request_id bigint PK FK · received_by_patron_id FK NN · checked_out_at timestamptz NN · due_date date NN (불변) · returned_at timestamptz
+**loan**: loan_request_id bigint PK FK · received_by_patron_id FK NN · checked_out_at timestamptz NN · due_date date NN (불변) · returned_at timestamptz · returned_library_id FK (반납받은 도서관, 참여 도서관 어디든)
+- CK (returned_at is null) = (returned_library_id is null)
 
 ### 가족
 

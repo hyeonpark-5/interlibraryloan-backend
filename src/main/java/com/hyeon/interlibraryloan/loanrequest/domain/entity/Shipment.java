@@ -1,6 +1,7 @@
 package com.hyeon.interlibraryloan.loanrequest.domain.entity;
 
 import com.hyeon.interlibraryloan.common.entity.BaseTimeEntity;
+import com.hyeon.interlibraryloan.library.domain.entity.Library;
 import com.hyeon.interlibraryloan.loanrequest.domain.type.ShipmentDirection;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -22,6 +23,9 @@ import lombok.NoArgsConstructor;
 
 /**
  * 배송. 요청 하나에 발송 한 건, 회송 한 건까지 생긴다.
+ * <p>
+ * 발송은 제공관에서 요청관으로 간다. 회송은 책을 가진 도서관에서 제공관으로 간다.
+ * 반납은 참여 도서관 어디서나 받으므로 회송의 출발 도서관은 요청관이 아닐 수 있다.
  */
 @Getter
 @Entity
@@ -42,6 +46,14 @@ public class Shipment extends BaseTimeEntity {
 	@Column(name = "direction", nullable = false, length = 10)
 	private ShipmentDirection direction;
 
+	@ManyToOne(fetch = FetchType.LAZY, optional = false)
+	@JoinColumn(name = "from_library_id", nullable = false)
+	private Library fromLibrary;
+
+	@ManyToOne(fetch = FetchType.LAZY, optional = false)
+	@JoinColumn(name = "to_library_id", nullable = false)
+	private Library toLibrary;
+
 	/** 운송장 번호. 1차는 기록만 한다 */
 	@Column(name = "tracking_no", length = 50)
 	private String trackingNo;
@@ -52,16 +64,40 @@ public class Shipment extends BaseTimeEntity {
 	@Column(name = "received_at")
 	private Instant receivedAt;
 
-	private Shipment(LoanRequest loanRequest, ShipmentDirection direction, String trackingNo, Instant shippedAt) {
+	/** 보낼 때의 자료 상태. 돌아온 책이 이 기록보다 더 훼손됐으면 변상 대상이다 */
+	@Column(name = "condition_note", length = 500)
+	private String conditionNote;
+
+	private Shipment(LoanRequest loanRequest, ShipmentDirection direction, Library fromLibrary, Library toLibrary,
+			String trackingNo, String conditionNote, Instant shippedAt) {
 		this.loanRequest = Objects.requireNonNull(loanRequest, "loanRequest");
-		this.direction = Objects.requireNonNull(direction, "direction");
+		this.direction = direction;
+		this.fromLibrary = Objects.requireNonNull(fromLibrary, "fromLibrary");
+		this.toLibrary = toLibrary;
+		if (Objects.equals(fromLibrary.getId(), toLibrary.getId())) {
+			throw new IllegalArgumentException("같은 도서관으로는 배송하지 않습니다");
+		}
 		this.trackingNo = trackingNo;
+		this.conditionNote = conditionNote == null || conditionNote.isBlank() ? null : conditionNote.strip();
 		this.shippedAt = Objects.requireNonNull(shippedAt, "shippedAt");
 	}
 
-	public static Shipment send(LoanRequest loanRequest, ShipmentDirection direction, String trackingNo,
+	/** 발송. 제공관에서 요청관으로 보낸다. */
+	public static Shipment outbound(LoanRequest loanRequest, String trackingNo, String conditionNote,
 			Instant shippedAt) {
-		return new Shipment(loanRequest, direction, trackingNo, shippedAt);
+		return new Shipment(loanRequest, ShipmentDirection.OUTBOUND, loanRequest.getLendingLibrary(),
+				loanRequest.getBorrowingLibrary(), trackingNo, conditionNote, shippedAt);
+	}
+
+	/**
+	 * 회송. 책을 가진 도서관에서 제공관으로 보낸다.
+	 *
+	 * @param fromLibrary 반납받은 도서관, 미수령이면 요청관
+	 */
+	public static Shipment returnToLender(LoanRequest loanRequest, Library fromLibrary, String trackingNo,
+			String conditionNote, Instant shippedAt) {
+		return new Shipment(loanRequest, ShipmentDirection.RETURN, fromLibrary, loanRequest.getLendingLibrary(),
+				trackingNo, conditionNote, shippedAt);
 	}
 
 	/** 받는 쪽 도서관에 도착했다. */

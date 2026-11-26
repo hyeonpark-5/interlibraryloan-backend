@@ -13,7 +13,7 @@
 | 진행 중 기준 (5절) | `loanrequest.domain.type.LoanRequestStatus`의 `isPatronActive()`, `isItemActive()` |
 | 이용자 표시 단계 (6절) | `loanrequest.domain.type.PatronStage` |
 
-신청은 `request()`, 발송 불가 확인은 `markUnfulfillable()`, 취소는 `cancel()`, 대출은 `checkOut()` 전용 메서드를 쓰고, 나머지 행동은 `transit()`을 쓴다.
+신청은 `request()`, 발송 불가 확인은 `markUnfulfillable()`, 취소는 `cancel()`, 대출은 `checkOut()`, 반납은 `checkIn()` 전용 메서드를 쓰고, 나머지 행동은 `transit()`을 쓴다.
 
 ## 1. 관계 (행위자가 이 요청에서 어느 쪽인가)
 
@@ -23,8 +23,10 @@
 | FAMILY | 행위자 이용자가 신청자와 같은 가족 그룹의 활성 구성원 |
 | BORROWING_LIBRARIAN | 행위자가 사서 또는 도서관 관리자이고 소속 도서관 = 요청관 |
 | LENDING_LIBRARIAN | 행위자가 사서 또는 도서관 관리자이고 소속 도서관 = 제공관 |
+| RETURN_LIBRARIAN | RETURNED 상태에서 행위자 소속 도서관 = 책을 반납받은 도서관. 이 상태에서는 요청관 사서보다 먼저 판단한다 |
+| OTHER_LIBRARIAN | 행위자가 상호대차 참여 도서관의 사서 또는 도서관 관리자이지만, 요청관도 제공관도 아님 |
 | SYSTEM | 스케줄러, 배치, 컨슈머 |
-| NONE | 위 어디에도 해당하지 않음. 다른 도서관 사서, 시스템 관리자 |
+| NONE | 위 어디에도 해당하지 않음. 미참여 도서관 직원, 시스템 관리자, 관계없는 이용자 |
 
 시스템 관리자는 어떤 전환도 할 수 없다 (BR-19). 관계는 한 요청에서 한 사람당 하나다.
 
@@ -41,10 +43,11 @@
 | SHIPPED | ARRIVE | ARRIVED | BORROWING_LIBRARIAN |
 | ARRIVED | CHECK_OUT (수령자는 본인 또는 가족) | ON_LOAN | BORROWING_LIBRARIAN |
 | ARRIVED | EXPIRE_PICKUP | UNCLAIMED | SYSTEM, BORROWING_LIBRARIAN |
-| ON_LOAN | CHECK_IN | RETURNED | BORROWING_LIBRARIAN |
+| ON_LOAN | CHECK_IN (요청관이나 다른 참여 도서관에서 반납) | RETURNED | BORROWING_LIBRARIAN, OTHER_LIBRARIAN |
+| ON_LOAN | CHECK_IN (제공관에서 반납, 그 자리에서 검수) | COMPLETED | LENDING_LIBRARIAN |
 | ON_LOAN | REPORT_LOST | LOST | BORROWING_LIBRARIAN |
-| RETURNED | RETURN_SHIP | RETURN_SHIPPED | BORROWING_LIBRARIAN |
-| UNCLAIMED | RETURN_SHIP | RETURN_SHIPPED | BORROWING_LIBRARIAN |
+| RETURNED | RETURN_SHIP (반납받은 도서관에서 제공관으로) | RETURN_SHIPPED | RETURN_LIBRARIAN |
+| UNCLAIMED | RETURN_SHIP (요청관에서 제공관으로) | RETURN_SHIPPED | BORROWING_LIBRARIAN |
 | RETURN_SHIPPED | COMPLETE (검수 결과 정상/훼손) | COMPLETED | LENDING_LIBRARIAN |
 
 - 종료 상태: CANCELLED, COMPLETED, LOST
@@ -54,6 +57,8 @@
 - 표에 없는 전환은 모두 거부한다
 - 승인, 수락, 거절 단계는 없다 (BR-03). 연장도 없다 (BR-10)
 - 책이 이용자 쪽에 있는 구간은 요청관 사서, 서가와 배송 출발점 쪽은 제공관 사서가 처리한다
+- 반납은 상호대차 참여 도서관 어디서나 받는다. 가족이나 다른 사람이 대신 반납해도 된다. 반납받은 도서관은 대출 기록에 남고, 회송은 그 도서관이 제공관으로 바로 보낸다
+- 제공관에서 반납받으면 회송할 필요가 없으므로 반납과 검수를 한 번에 하고 바로 완료한다
 
 ## 3. 소장 자료 상태 전환
 

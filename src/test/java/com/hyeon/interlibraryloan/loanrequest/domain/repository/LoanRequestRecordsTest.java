@@ -38,6 +38,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -86,14 +87,21 @@ class LoanRequestRecordsTest {
 	@Autowired
 	MaterialTypeRepository materialTypeRepository;
 
+	@Autowired
+	JdbcTemplate jdbcTemplate;
+
+	Library gangnam;
+	Library jeongdok;
+	Library another;
 	Patron patron;
 	LoanRequest loanRequest;
 	AppUser librarianUser;
 
 	@BeforeEach
 	void setUp() {
-		Library gangnam = libraryRepository.findByCode("MA").orElseThrow();
-		Library jeongdok = libraryRepository.findByCode("MT").orElseThrow();
+		gangnam = libraryRepository.findByCode("MA").orElseThrow();
+		jeongdok = libraryRepository.findByCode("MT").orElseThrow();
+		another = libraryRepository.findByCode("MB").orElseThrow();
 		patron = patronRepository.save(MemberFixtures.activePatron(gangnam, "MA-TEST-1"));
 		BibRecord bib = bibRecordRepository.save(BookFixtures.bibRecord("9788985130691"));
 		Item item = itemRepository.save(BookFixtures.availableItem(
@@ -139,9 +147,48 @@ class LoanRequestRecordsTest {
 	}
 
 	@Test
+	@DisplayName("발송은 제공관에서 요청관으로 가고, 보낼 때의 자료 상태를 기록한다")
+	void outboundGoesFromLenderToBorrower() {
+		Shipment outbound = shipmentRepository.save(Shipment.outbound(loanRequest, "1234", " 표지 모서리 접힘 ", T0));
+
+		assertThat(outbound.getDirection()).isEqualTo(ShipmentDirection.OUTBOUND);
+		assertThat(outbound.getFromLibrary().getCode()).isEqualTo("MT");
+		assertThat(outbound.getToLibrary().getCode()).isEqualTo("MA");
+		assertThat(outbound.getConditionNote()).isEqualTo("표지 모서리 접힘");
+	}
+
+	@Test
+	@DisplayName("회송은 반납받은 다른 도서관에서 제공관으로 바로 간다")
+	void returnGoesFromReturnLibraryToLender() {
+		Shipment back = shipmentRepository.save(Shipment.returnToLender(loanRequest, another, "5678", null, T0));
+
+		assertThat(back.getDirection()).isEqualTo(ShipmentDirection.RETURN);
+		assertThat(back.getFromLibrary().getCode()).isEqualTo("MB");
+		assertThat(back.getToLibrary().getCode()).isEqualTo("MT");
+		assertThat(back.getConditionNote()).isNull();
+	}
+
+	@Test
+	@DisplayName("제공관이 자기 자신에게 회송할 수는 없다")
+	void cannotReturnFromLenderToItself() {
+		assertThatThrownBy(() -> Shipment.returnToLender(loanRequest, jeongdok, null, null, T0))
+				.isInstanceOf(IllegalArgumentException.class);
+	}
+
+	@Test
+	@DisplayName("DB는 출발 도서관과 도착 도서관이 같은 배송을 막는다")
+	void dbRejectsSameLibraryShipment() {
+		Shipment outbound = shipmentRepository.saveAndFlush(Shipment.outbound(loanRequest, "1234", null, T0));
+
+		assertThatThrownBy(() -> jdbcTemplate.update(
+				"update shipment set to_library_id = from_library_id where id = ?", outbound.getId()))
+				.isInstanceOf(DataIntegrityViolationException.class);
+	}
+
+	@Test
 	@DisplayName("배송은 도착 처리를 한 번만 할 수 있고, 발송보다 이른 도착은 안 된다")
 	void shipmentReceive() {
-		Shipment outbound = shipmentRepository.save(Shipment.send(loanRequest, ShipmentDirection.OUTBOUND, "1234", T0));
+		Shipment outbound = shipmentRepository.save(Shipment.outbound(loanRequest, "1234", null, T0));
 
 		assertThatThrownBy(() -> outbound.receive(T0.minusSeconds(1))).isInstanceOf(IllegalArgumentException.class);
 
@@ -153,26 +200,48 @@ class LoanRequestRecordsTest {
 	@Test
 	@DisplayName("DB는 같은 요청에 같은 방향 배송 두 건을 막는다")
 	void oneShipmentPerDirection() {
-		shipmentRepository.saveAndFlush(Shipment.send(loanRequest, ShipmentDirection.OUTBOUND, "1111", T0));
+		shipmentRepository.saveAndFlush(Shipment.outbound(loanRequest, "1111", null, T0));
 
-		assertThatThrownBy(() -> shipmentRepository.saveAndFlush(
-				Shipment.send(loanRequest, ShipmentDirection.OUTBOUND, "2222", T0)))
+		assertThatThrownBy(() -> shipmentRepository.saveAndFlush(Shipment.outbound(loanRequest, "2222", null, T0)))
 				.isInstanceOf(DataIntegrityViolationException.class);
 	}
 
 	@Test
-	@DisplayName("대출은 요청 id를 공유하고, 반납은 한 번만 할 수 있다")
+	@DisplayName("대출은 요청 id를 공유하고, 반납은 다른 참여 도서관에서 한 번만 할 수 있다")
 	void loanReturn() {
 		// given
 		Loan loan = loanRepository.saveAndFlush(Loan.checkOut(loanRequest, patron, T0, LocalDate.of(2026, 12, 10)));
 
-		// when
-		loan.markReturned(T0.plusSeconds(86400));
+		// when: 요청관도 제공관도 아닌 도서관에 반납했다
+		loan.markReturned(another, T0.plusSeconds(86400));
 
 		// then
 		assertThat(loan.getLoanRequestId()).isEqualTo(loanRequest.getId());
 		assertThat(loan.isReturned()).isTrue();
-		assertThatThrownBy(() -> loan.markReturned(T0.plusSeconds(90000))).isInstanceOf(IllegalStateException.class);
+		assertThat(loan.getReturnedLibrary().getCode()).isEqualTo("MB");
+		assertThat(loan.isReturnedAtLendingLibrary()).isFalse();
+		assertThatThrownBy(() -> loan.markReturned(gangnam, T0.plusSeconds(90000)))
+				.isInstanceOf(IllegalStateException.class);
+	}
+
+	@Test
+	@DisplayName("제공관에 반납하면 제공관 반납으로 알아본다")
+	void returnAtLendingLibrary() {
+		Loan loan = loanRepository.saveAndFlush(Loan.checkOut(loanRequest, patron, T0, LocalDate.of(2026, 12, 10)));
+
+		loan.markReturned(jeongdok, T0.plusSeconds(86400));
+
+		assertThat(loan.isReturnedAtLendingLibrary()).isTrue();
+	}
+
+	@Test
+	@DisplayName("DB는 반납받은 도서관 없이 반납 시각만 있는 대출을 막는다")
+	void dbRequiresReturnedLibraryWithReturnedAt() {
+		Loan loan = loanRepository.saveAndFlush(Loan.checkOut(loanRequest, patron, T0, LocalDate.of(2026, 12, 10)));
+
+		assertThatThrownBy(() -> jdbcTemplate.update(
+				"update loan set returned_at = checked_out_at where loan_request_id = ?", loan.getLoanRequestId()))
+				.isInstanceOf(DataIntegrityViolationException.class);
 	}
 
 	@Test

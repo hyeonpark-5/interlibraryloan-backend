@@ -3,7 +3,9 @@ package com.hyeon.interlibraryloan.loanrequest.domain.policy;
 import static com.hyeon.interlibraryloan.loanrequest.domain.type.ActorRelation.BORROWING_LIBRARIAN;
 import static com.hyeon.interlibraryloan.loanrequest.domain.type.ActorRelation.FAMILY;
 import static com.hyeon.interlibraryloan.loanrequest.domain.type.ActorRelation.LENDING_LIBRARIAN;
+import static com.hyeon.interlibraryloan.loanrequest.domain.type.ActorRelation.OTHER_LIBRARIAN;
 import static com.hyeon.interlibraryloan.loanrequest.domain.type.ActorRelation.REQUESTER;
+import static com.hyeon.interlibraryloan.loanrequest.domain.type.ActorRelation.RETURN_LIBRARIAN;
 import static com.hyeon.interlibraryloan.loanrequest.domain.type.ActorRelation.SYSTEM;
 import static com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestAction.ARRIVE;
 import static com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestAction.CANCEL;
@@ -55,7 +57,7 @@ public final class LoanRequestStateMachine {
 	}
 
 	/** 행동마다 추가 입력이 필요해서 전용 메서드로만 처리하는 행동 */
-	private static final Set<LoanRequestAction> DEDICATED_ACTIONS = EnumSet.of(REQUEST, MARK_UNFULFILLABLE, CANCEL, CHECK_OUT);
+	private static final Set<LoanRequestAction> DEDICATED_ACTIONS = EnumSet.of(REQUEST, MARK_UNFULFILLABLE, CANCEL, CHECK_OUT, CHECK_IN);
 
 	/** 대출 받는 사람이 될 수 있는 관계 (BR-15, BR-16 가족 대리 수령) */
 	private static final Set<ActorRelation> RECEIVERS = EnumSet.of(REQUESTER, FAMILY);
@@ -68,9 +70,10 @@ public final class LoanRequestStateMachine {
 			rule(SHIPPED, ARRIVE, ARRIVED, BORROWING_LIBRARIAN),
 			rule(ARRIVED, CHECK_OUT, ON_LOAN, BORROWING_LIBRARIAN),
 			rule(ARRIVED, EXPIRE_PICKUP, UNCLAIMED, SYSTEM, BORROWING_LIBRARIAN),
-			rule(ON_LOAN, CHECK_IN, RETURNED, BORROWING_LIBRARIAN),
+			// 제공관에서 반납받으면 checkIn()이 다음 상태를 COMPLETED로 바꾼다
+			rule(ON_LOAN, CHECK_IN, RETURNED, BORROWING_LIBRARIAN, LENDING_LIBRARIAN, OTHER_LIBRARIAN),
 			rule(ON_LOAN, REPORT_LOST, LOST, BORROWING_LIBRARIAN),
-			rule(RETURNED, RETURN_SHIP, RETURN_SHIPPED, BORROWING_LIBRARIAN),
+			rule(RETURNED, RETURN_SHIP, RETURN_SHIPPED, RETURN_LIBRARIAN),
 			rule(UNCLAIMED, RETURN_SHIP, RETURN_SHIPPED, BORROWING_LIBRARIAN),
 			rule(RETURN_SHIPPED, COMPLETE, COMPLETED, LENDING_LIBRARIAN));
 
@@ -142,6 +145,17 @@ public final class LoanRequestStateMachine {
 					receiver + "에게는 대출할 수 없습니다. 신청자 본인이나 가족만 받을 수 있습니다");
 		}
 		return rule.to();
+	}
+
+	/**
+	 * 반납. 상호대차 참여 도서관이면 어디서나 받는다. 대신 반납하는 사람도 되므로 반납자는 확인하지 않는다.
+	 * <p>
+	 * 제공관에서 받으면 돌려보낼 필요가 없어 그 자리에서 검수하고 바로 완료한다.
+	 * 그 외 도서관에서 받으면 반납됨이 되고, 반납받은 도서관이 제공관으로 회송한다.
+	 */
+	public static LoanRequestStatus checkIn(LoanRequestStatus from, ActorRelation relation) {
+		Rule rule = resolve(from, CHECK_IN, relation);
+		return relation == LENDING_LIBRARIAN ? COMPLETED : rule.to();
 	}
 
 	/** 지금 이 관계의 사람이 할 수 있는 행동. 상세 화면의 버튼 목록에 쓴다. */

@@ -3,8 +3,10 @@ package com.hyeon.interlibraryloan.loanrequest.domain.policy;
 import static com.hyeon.interlibraryloan.loanrequest.domain.type.ActorRelation.BORROWING_LIBRARIAN;
 import static com.hyeon.interlibraryloan.loanrequest.domain.type.ActorRelation.FAMILY;
 import static com.hyeon.interlibraryloan.loanrequest.domain.type.ActorRelation.LENDING_LIBRARIAN;
+import static com.hyeon.interlibraryloan.loanrequest.domain.type.ActorRelation.OTHER_LIBRARIAN;
 import static com.hyeon.interlibraryloan.loanrequest.domain.type.ActorRelation.NONE;
 import static com.hyeon.interlibraryloan.loanrequest.domain.type.ActorRelation.REQUESTER;
+import static com.hyeon.interlibraryloan.loanrequest.domain.type.ActorRelation.RETURN_LIBRARIAN;
 import static com.hyeon.interlibraryloan.loanrequest.domain.type.ActorRelation.SYSTEM;
 import static com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestAction.ARRIVE;
 import static com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestAction.CANCEL;
@@ -18,6 +20,7 @@ import static com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestActi
 import static com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestAction.RETURN_SHIP;
 import static com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestAction.SHIP;
 import static com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestStatus.ARRIVED;
+import static com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestStatus.COMPLETED;
 import static com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestStatus.ON_LOAN;
 import static com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestStatus.REQUESTED;
 import static com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestStatus.RETURNED;
@@ -64,9 +67,9 @@ class LoanRequestStateMachineTest {
 			Map.entry("SHIPPED:ARRIVE", EnumSet.of(BORROWING_LIBRARIAN)),
 			Map.entry("ARRIVED:CHECK_OUT", EnumSet.of(BORROWING_LIBRARIAN)),
 			Map.entry("ARRIVED:EXPIRE_PICKUP", EnumSet.of(SYSTEM, BORROWING_LIBRARIAN)),
-			Map.entry("ON_LOAN:CHECK_IN", EnumSet.of(BORROWING_LIBRARIAN)),
+			Map.entry("ON_LOAN:CHECK_IN", EnumSet.of(BORROWING_LIBRARIAN, LENDING_LIBRARIAN, OTHER_LIBRARIAN)),
 			Map.entry("ON_LOAN:REPORT_LOST", EnumSet.of(BORROWING_LIBRARIAN)),
-			Map.entry("RETURNED:RETURN_SHIP", EnumSet.of(BORROWING_LIBRARIAN)),
+			Map.entry("RETURNED:RETURN_SHIP", EnumSet.of(RETURN_LIBRARIAN)),
 			Map.entry("UNCLAIMED:RETURN_SHIP", EnumSet.of(BORROWING_LIBRARIAN)),
 			Map.entry("RETURN_SHIPPED:COMPLETE", EnumSet.of(LENDING_LIBRARIAN)));
 
@@ -90,6 +93,7 @@ class LoanRequestStateMachineTest {
 					LoanRequestStateMachine.markUnfulfillable(from, CancelReasonCode.NOT_ON_SHELF, relation);
 			case CANCEL -> LoanRequestStateMachine.cancel(from, CancelReasonCode.PATRON_CANCEL, relation);
 			case CHECK_OUT -> LoanRequestStateMachine.checkOut(from, relation, REQUESTER);
+			case CHECK_IN -> LoanRequestStateMachine.checkIn(from, relation);
 			default -> LoanRequestStateMachine.transit(from, action, relation);
 		};
 	}
@@ -129,9 +133,8 @@ class LoanRequestStateMachineTest {
 				"SHIPPED,        ARRIVE,        BORROWING_LIBRARIAN, ARRIVED",
 				"ARRIVED,        EXPIRE_PICKUP, SYSTEM,              UNCLAIMED",
 				"ARRIVED,        EXPIRE_PICKUP, BORROWING_LIBRARIAN, UNCLAIMED",
-				"ON_LOAN,        CHECK_IN,      BORROWING_LIBRARIAN, RETURNED",
 				"ON_LOAN,        REPORT_LOST,   BORROWING_LIBRARIAN, LOST",
-				"RETURNED,       RETURN_SHIP,   BORROWING_LIBRARIAN, RETURN_SHIPPED",
+				"RETURNED,       RETURN_SHIP,   RETURN_LIBRARIAN,    RETURN_SHIPPED",
 				"UNCLAIMED,      RETURN_SHIP,   BORROWING_LIBRARIAN, RETURN_SHIPPED",
 				"RETURN_SHIPPED, COMPLETE,      LENDING_LIBRARIAN,   COMPLETED",
 		})
@@ -170,6 +173,19 @@ class LoanRequestStateMachineTest {
 		void cancelAfterUnfulfillable(ActorRelation relation) {
 			assertThat(LoanRequestStateMachine.cancel(UNFULFILLABLE, CancelReasonCode.NOT_ON_SHELF, relation))
 					.isEqualTo(LoanRequestStatus.CANCELLED);
+		}
+
+		@ParameterizedTest(name = "{0}")
+		@EnumSource(value = ActorRelation.class, names = {"BORROWING_LIBRARIAN", "OTHER_LIBRARIAN"})
+		@DisplayName("요청관이나 다른 참여 도서관에서 반납받으면 반납됨이 되고 회송을 기다린다")
+		void checkInElsewhere(ActorRelation relation) {
+			assertThat(LoanRequestStateMachine.checkIn(ON_LOAN, relation)).isEqualTo(RETURNED);
+		}
+
+		@Test
+		@DisplayName("제공관에서 반납받으면 회송 없이 그 자리에서 검수하고 바로 완료한다")
+		void checkInAtLender() {
+			assertThat(LoanRequestStateMachine.checkIn(ON_LOAN, LENDING_LIBRARIAN)).isEqualTo(COMPLETED);
 		}
 
 		@ParameterizedTest(name = "받는 사람 {0}")
@@ -260,6 +276,20 @@ class LoanRequestStateMachineTest {
 		}
 
 		@Test
+		@DisplayName("요청관 사서라도 다른 도서관에 반납된 책은 회송할 수 없다. 책을 가진 도서관이 회송한다")
+		void borrowingLibrarianCannotReturnShipBookReturnedElsewhere() {
+			assertRejected(() -> LoanRequestStateMachine.transit(RETURNED, RETURN_SHIP, BORROWING_LIBRARIAN),
+					Rejection.NOT_PERMITTED);
+		}
+
+		@Test
+		@DisplayName("미수령 책은 요청관에 있으므로 반납받은 도서관 관계로는 회송할 수 없다")
+		void unclaimedIsReturnShippedByBorrowingLibrary() {
+			assertRejected(() -> LoanRequestStateMachine.transit(UNCLAIMED, RETURN_SHIP, RETURN_LIBRARIAN),
+					Rejection.NOT_PERMITTED);
+		}
+
+		@Test
 		@DisplayName("BR-15 가족은 대신 취소할 수 없다")
 		void familyCannotCancel() {
 			assertRejected(() -> LoanRequestStateMachine.cancel(REQUESTED, CancelReasonCode.PATRON_CANCEL, FAMILY),
@@ -329,7 +359,7 @@ class LoanRequestStateMachineTest {
 		}
 
 		@ParameterizedTest(name = "{0}")
-		@EnumSource(value = LoanRequestAction.class, names = {"REQUEST", "MARK_UNFULFILLABLE", "CANCEL", "CHECK_OUT"})
+		@EnumSource(value = LoanRequestAction.class, names = {"REQUEST", "MARK_UNFULFILLABLE", "CANCEL", "CHECK_OUT", "CHECK_IN"})
 		@DisplayName("추가 입력이 필요한 행동을 공통 메서드로 부르면 프로그래밍 오류로 막는다")
 		void dedicatedActionsCannotUseTransit(LoanRequestAction action) {
 			assertThatThrownBy(() -> LoanRequestStateMachine.transit(REQUESTED, action, REQUESTER))
@@ -359,6 +389,17 @@ class LoanRequestStateMachineTest {
 				assertThat(LoanRequestStateMachine.availableActions(UNFULFILLABLE, relation)).containsExactly(CANCEL);
 			}
 			assertThat(LoanRequestStateMachine.availableActions(UNFULFILLABLE, SYSTEM)).isEmpty();
+		}
+
+		@Test
+		@DisplayName("요청관도 제공관도 아닌 참여 도서관 사서는 대출 중인 책의 반납만 받을 수 있다")
+		void otherLibrarianOnlyChecksIn() {
+			for (LoanRequestStatus status : LoanRequestStatus.values()) {
+				Set<LoanRequestAction> expected = status == ON_LOAN
+						? EnumSet.of(CHECK_IN)
+						: EnumSet.noneOf(LoanRequestAction.class);
+				assertThat(LoanRequestStateMachine.availableActions(status, OTHER_LIBRARIAN)).isEqualTo(expected);
+			}
 		}
 
 		@Test
@@ -392,10 +433,11 @@ class LoanRequestStateMachineTest {
 		}
 
 		@Test
-		@DisplayName("회송 대기와 미수령 요청 모두 요청관 사서가 회송할 수 있다")
+		@DisplayName("반납된 책은 반납받은 도서관이, 미수령 책은 요청관이 회송한다")
 		void returnShip() {
-			assertThat(LoanRequestStateMachine.availableActions(RETURNED, BORROWING_LIBRARIAN))
+			assertThat(LoanRequestStateMachine.availableActions(RETURNED, RETURN_LIBRARIAN))
 					.containsExactly(RETURN_SHIP);
+			assertThat(LoanRequestStateMachine.availableActions(RETURNED, BORROWING_LIBRARIAN)).isEmpty();
 			assertThat(LoanRequestStateMachine.availableActions(UNCLAIMED, BORROWING_LIBRARIAN))
 					.containsExactly(RETURN_SHIP);
 			assertThat(LoanRequestStateMachine.availableActions(RETURN_SHIPPED, LENDING_LIBRARIAN))
