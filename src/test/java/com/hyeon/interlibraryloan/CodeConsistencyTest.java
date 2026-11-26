@@ -3,7 +3,11 @@ package com.hyeon.interlibraryloan;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.hyeon.interlibraryloan.book.domain.type.ItemStatus;
+import com.hyeon.interlibraryloan.common.type.ActorType;
 import com.hyeon.interlibraryloan.loanrequest.domain.type.CancelReasonCode;
+import com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestAction;
+import com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestStatus;
+import com.hyeon.interlibraryloan.loanrequest.domain.type.ShipmentDirection;
 import com.hyeon.interlibraryloan.member.domain.type.PatronStatus;
 import com.hyeon.interlibraryloan.member.domain.type.UserRole;
 import java.util.Arrays;
@@ -75,10 +79,74 @@ class CodeConsistencyTest {
 				.isEqualTo(Arrays.stream(PatronStatus.values()).map(Enum::name).collect(Collectors.toSet()));
 	}
 
+	@Test
+	@DisplayName("요청 상태 CHECK 제약 세 곳과 LoanRequestStatus enum의 값 목록이 같다")
+	void loanRequestStatusCheck() {
+		Set<String> expected = names(LoanRequestStatus.values());
+
+		assertThat(checkConstraintValues("ck_loan_request_status")).isEqualTo(expected);
+		assertThat(checkConstraintValues("ck_loan_request_history_from_status")).isEqualTo(expected);
+		assertThat(checkConstraintValues("ck_loan_request_history_to_status")).isEqualTo(expected);
+	}
+
+	@Test
+	@DisplayName("상태 이력의 행동 CHECK 제약과 LoanRequestAction enum의 값 목록이 같다")
+	void loanRequestActionCheck() {
+		assertThat(checkConstraintValues("ck_loan_request_history_action"))
+				.isEqualTo(names(LoanRequestAction.values()));
+	}
+
+	@Test
+	@DisplayName("상태 이력의 행위자 유형 CHECK 제약과 ActorType enum의 값 목록이 같다")
+	void actorTypeCheck() {
+		assertThat(checkConstraintValues("ck_loan_request_history_actor_type"))
+				.isEqualTo(names(ActorType.values()));
+	}
+
+	@Test
+	@DisplayName("BR-20 중복 신청 금지 인덱스의 상태 목록은 이용자 기준 진행 중과 같다")
+	void patronActiveIndex() {
+		Set<String> expected = Arrays.stream(LoanRequestStatus.values())
+				.filter(LoanRequestStatus::isPatronActive).map(Enum::name).collect(Collectors.toSet());
+
+		assertThat(indexValues("ux_loan_request_patron_bib_active")).isEqualTo(expected);
+	}
+
+	@Test
+	@DisplayName("BR-04 자료 배정 인덱스가 빼는 상태 목록은 종료 상태와 같다")
+	void itemActiveIndex() {
+		Set<String> terminal = Arrays.stream(LoanRequestStatus.values())
+				.filter(LoanRequestStatus::isTerminal).map(Enum::name).collect(Collectors.toSet());
+
+		assertThat(indexValues("ux_loan_request_item_active")).isEqualTo(terminal);
+	}
+
+	@Test
+	@DisplayName("배송 방향 CHECK 제약과 ShipmentDirection enum의 값 목록이 같다")
+	void shipmentDirectionCheck() {
+		assertThat(checkConstraintValues("ck_shipment_direction"))
+				.isEqualTo(names(ShipmentDirection.values()));
+	}
+
+	private static Set<String> names(Enum<?>[] values) {
+		return Arrays.stream(values).map(Enum::name).collect(Collectors.toSet());
+	}
+
+	/** 부분 인덱스 정의의 WHERE 절에 들어 있는 상태 값을 뽑는다. */
+	private Set<String> indexValues(String indexName) {
+		String definition = jdbcTemplate.queryForObject(
+				"select indexdef from pg_indexes where indexname = ?", String.class, indexName);
+		return quotedUpperValues(definition);
+	}
+
 	/** pg_get_constraintdef 결과에서 'VALUE'::character varying 형태의 값을 뽑는다. */
 	private Set<String> checkConstraintValues(String constraintName) {
 		String definition = jdbcTemplate.queryForObject(
 				"select pg_get_constraintdef(oid) from pg_constraint where conname = ?", String.class, constraintName);
+		return quotedUpperValues(definition);
+	}
+
+	private static Set<String> quotedUpperValues(String definition) {
 		Matcher matcher = Pattern.compile("'([A-Z_]+)'").matcher(definition);
 		Set<String> values = new java.util.HashSet<>();
 		while (matcher.find()) {
