@@ -39,10 +39,6 @@ public class LibraryPolicy extends BaseTimeEntity {
 	@Column(name = "max_active_requests", nullable = false)
 	private int maxActiveRequests;
 
-	/** 신청 후 발송 기한(일). */
-	@Column(name = "ship_deadline_days", nullable = false)
-	private int shipDeadlineDays;
-
 	/** 도착 후 수령 기한(일). */
 	@Column(name = "pickup_deadline_days", nullable = false)
 	private int pickupDeadlineDays;

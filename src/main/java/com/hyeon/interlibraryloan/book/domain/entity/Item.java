@@ -83,6 +83,10 @@ public class Item extends BaseTimeEntity {
 	@Column(name = "acquired_at")
 	private LocalDate acquiredAt;
 
+	/** 부록 설명. 비어 있으면 부록이 없다. 부록은 책과 함께 발송하고, 반납할 때 함께 와야 한다 */
+	@Column(name = "accessory_note", length = 200)
+	private String accessoryNote;
+
 	@Version
 	@Column(name = "version", nullable = false)
 	private Long version;
@@ -90,7 +94,7 @@ public class Item extends BaseTimeEntity {
 	@Builder
 	private Item(Library library, BibRecord bibRecord, Long sourceBookKey, String barcode,
 			String callNumber, String shelfLocation, MaterialType materialType,
-			ItemStatus status, boolean interlibraryLendable, LocalDate acquiredAt) {
+			ItemStatus status, boolean interlibraryLendable, LocalDate acquiredAt, String accessoryNote) {
 		this.library = Objects.requireNonNull(library, "library");
 		this.bibRecord = Objects.requireNonNull(bibRecord, "bibRecord");
 		this.sourceBookKey = sourceBookKey;
@@ -101,6 +105,12 @@ public class Item extends BaseTimeEntity {
 		this.status = Objects.requireNonNull(status, "status");
 		this.interlibraryLendable = interlibraryLendable;
 		this.acquiredAt = acquiredAt;
+		this.accessoryNote = accessoryNote == null || accessoryNote.isBlank() ? null : accessoryNote.strip();
+	}
+
+	/** 부록이 딸린 자료인가. 반납할 때 부록 확인이 필요하다 */
+	public boolean hasAccessory() {
+		return accessoryNote != null;
 	}
 
 	/** 이 자료를 상호대차로 내줄 수 없는 이유. 비어 있으면 배정 가능하다. */

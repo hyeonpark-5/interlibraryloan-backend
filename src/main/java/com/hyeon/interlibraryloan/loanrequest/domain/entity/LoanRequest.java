@@ -74,10 +74,6 @@ public class LoanRequest extends BaseTimeEntity {
 	@Column(name = "status", nullable = false, length = 20)
 	private LoanRequestStatus status;
 
-	/** 발송 기한. 신청 시점 제공관 정책으로 계산해 저장하고 바꾸지 않는다 (BR-21) */
-	@Column(name = "ship_due_date", nullable = false)
-	private LocalDate shipDueDate;
-
 	/** 수령 기한. 도착할 때 정해진다 */
 	@Column(name = "pickup_due_date")
 	private LocalDate pickupDueDate;
@@ -86,11 +82,10 @@ public class LoanRequest extends BaseTimeEntity {
 	@Column(name = "version", nullable = false)
 	private Long version;
 
-	private LoanRequest(String requestNo, Patron patron, Item item, LocalDate shipDueDate) {
+	private LoanRequest(String requestNo, Patron patron, Item item) {
 		this.requestNo = Objects.requireNonNull(requestNo, "requestNo");
 		this.patron = Objects.requireNonNull(patron, "patron");
 		this.item = Objects.requireNonNull(item, "item");
-		this.shipDueDate = Objects.requireNonNull(shipDueDate, "shipDueDate");
 		this.borrowingLibrary = patron.getLibrary();
 		this.lendingLibrary = item.getLibrary();
 		this.bibRecord = item.getBibRecord();
@@ -104,7 +99,7 @@ public class LoanRequest extends BaseTimeEntity {
 	 * 신청으로 요청을 만든다. 요청관은 이용자 소속 도서관, 제공관과 서지는 배정 자료에서 정해진다.
 	 * 사전 차단 검사와 자료 배정은 신청 서비스가 먼저 한다.
 	 */
-	public static LoanRequest create(String requestNo, Patron patron, Item item, LocalDate shipDueDate) {
-		return new LoanRequest(requestNo, patron, item, shipDueDate);
+	public static LoanRequest create(String requestNo, Patron patron, Item item) {
+		return new LoanRequest(requestNo, patron, item);
 	}
 }

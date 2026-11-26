@@ -19,7 +19,6 @@ public enum CancelReasonCode {
 	NOT_ON_SHELF(CancelReasonActorScope.LENDER, ItemEvent.RELEASE_MISSING),
 	DAMAGED(CancelReasonActorScope.LENDER, ItemEvent.RELEASE_DAMAGED),
 	NON_CIRCULATING(CancelReasonActorScope.LENDER, ItemEvent.RELEASE_NON_CIRCULATING),
-	SHIP_DEADLINE_EXCEEDED(CancelReasonActorScope.SYSTEM, ItemEvent.RELEASE_TO_SHELF),
 	OTHER(CancelReasonActorScope.LENDER, ItemEvent.RELEASE_TO_SHELF);
 
 	/** 이 사유를 고를 수 있는 쪽 */

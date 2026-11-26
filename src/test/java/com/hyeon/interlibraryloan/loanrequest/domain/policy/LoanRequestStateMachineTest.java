@@ -56,7 +56,7 @@ class LoanRequestStateMachineTest {
 	 */
 	private static final Map<String, Set<ActorRelation>> EXPECTED_ALLOWED = Map.of(
 			"REQUESTED:SHIP", EnumSet.of(LENDING_LIBRARIAN),
-			"REQUESTED:CANCEL", EnumSet.of(REQUESTER, BORROWING_LIBRARIAN, LENDING_LIBRARIAN, SYSTEM),
+			"REQUESTED:CANCEL", EnumSet.of(REQUESTER, BORROWING_LIBRARIAN, LENDING_LIBRARIAN),
 			"SHIPPED:ARRIVE", EnumSet.of(BORROWING_LIBRARIAN),
 			"ARRIVED:CHECK_OUT", EnumSet.of(BORROWING_LIBRARIAN),
 			"ARRIVED:EXPIRE_PICKUP", EnumSet.of(SYSTEM, BORROWING_LIBRARIAN),
@@ -142,7 +142,6 @@ class LoanRequestStateMachineTest {
 				"DAMAGED,                LENDING_LIBRARIAN",
 				"NON_CIRCULATING,        LENDING_LIBRARIAN",
 				"OTHER,                  LENDING_LIBRARIAN",
-				"SHIP_DEADLINE_EXCEEDED, SYSTEM",
 		})
 		@DisplayName("BR-08 발송 전에는 관계에 맞는 사유로 취소할 수 있다")
 		void cancel(CancelReasonCode reason, ActorRelation relation) {
@@ -262,15 +261,19 @@ class LoanRequestStateMachineTest {
 				"NOT_ON_SHELF,           REQUESTER",
 				"OTHER,                  BORROWING_LIBRARIAN",
 				"PATRON_CANCEL,          LENDING_LIBRARIAN",
-				"DAMAGED,                SYSTEM",
-				"SHIP_DEADLINE_EXCEEDED, BORROWING_LIBRARIAN",
-				"SHIP_DEADLINE_EXCEEDED, LENDING_LIBRARIAN",
-				"PATRON_CANCEL,          SYSTEM",
+				"DAMAGED,                BORROWING_LIBRARIAN",
 		})
 		@DisplayName("관계에 맞지 않는 취소 사유는 고를 수 없다")
 		void cancelReasonMustMatchRelation(CancelReasonCode reason, ActorRelation relation) {
 			assertRejected(() -> LoanRequestStateMachine.cancel(REQUESTED, reason, relation),
 					Rejection.CANCEL_REASON_NOT_ALLOWED);
+		}
+
+		@ParameterizedTest(name = "{0}")
+		@EnumSource(CancelReasonCode.class)
+		@DisplayName("발송 기한이 없으므로 시스템은 어떤 사유로도 요청을 취소하지 않는다")
+		void systemNeverCancels(CancelReasonCode reason) {
+			assertRejected(() -> LoanRequestStateMachine.cancel(REQUESTED, reason, SYSTEM), Rejection.NOT_PERMITTED);
 		}
 
 		@ParameterizedTest(name = "받는 사람 {0}")

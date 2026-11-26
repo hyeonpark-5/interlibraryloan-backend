@@ -16,7 +16,6 @@ class CancelReasonCodeTest {
 			"NOT_ON_SHELF,           LENDER,        RELEASE_MISSING",
 			"DAMAGED,                LENDER,        RELEASE_DAMAGED",
 			"NON_CIRCULATING,        LENDER,        RELEASE_NON_CIRCULATING",
-			"SHIP_DEADLINE_EXCEEDED, SYSTEM,        RELEASE_TO_SHELF",
 			"OTHER,                  LENDER,        RELEASE_TO_SHELF",
 	})
 	@DisplayName("BR-05 취소 사유마다 고를 수 있는 쪽과 자료 후속 처리가 정해져 있다")
@@ -29,7 +28,6 @@ class CancelReasonCodeTest {
 	@CsvSource({
 			"BORROWER_SIDE, REQUESTER;BORROWING_LIBRARIAN",
 			"LENDER,        LENDING_LIBRARIAN",
-			"SYSTEM,        SYSTEM",
 	})
 	@DisplayName("취소 사유 범위마다 허용하는 관계가 정해져 있다")
 	void scopePermits(CancelReasonActorScope scope, String permitted) {

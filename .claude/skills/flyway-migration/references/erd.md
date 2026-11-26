@@ -36,13 +36,13 @@ Spring Batch 메타 테이블은 7단계에서 Flyway로 추가한다.
 
 **material_type**: code varchar(20) PK (GENERAL, REFERENCE, RARE, PERIODICAL, CHILDREN) · name varchar(50) NN · interlibrary_allowed boolean NN
 
-**cancel_reason**: code varchar(30) PK (PATRON_CANCEL, NOT_ON_SHELF, DAMAGED, NON_CIRCULATING, SHIP_DEADLINE_EXCEEDED, OTHER) · name varchar(50) NN · patron_message varchar(300) NN · actor_scope varchar(20) NN CK(BORROWER_SIDE, LENDER, SYSTEM) · memo_required boolean NN (OTHER만 true)
+**cancel_reason**: code varchar(30) PK (PATRON_CANCEL, NOT_ON_SHELF, DAMAGED, NON_CIRCULATING, OTHER) · name varchar(50) NN · patron_message varchar(300) NN · actor_scope varchar(20) NN CK(BORROWER_SIDE, LENDER) · memo_required boolean NN (OTHER만 true)
 
 ### 도서관
 
 **library**: id bigint PK · code varchar(10) UK NN (API 관리코드 MA~MX) · name varchar(100) NN · district_code varchar(10) FK NN · road_address varchar(255) NN · latitude numeric(9,6) NN · longitude numeric(9,6) NN · phone varchar(20) · homepage_url varchar(300) · interlibrary_enabled boolean NN
 
-**library_policy**: library_id bigint PK FK · loan_days int NN CK>0 · max_active_requests int NN CK>0 · ship_deadline_days int NN CK>0 · pickup_deadline_days int NN CK>0 · new_book_block_days int NN CK>=0
+**library_policy**: library_id bigint PK FK · loan_days int NN CK>0 · max_active_requests int NN CK>0 · pickup_deadline_days int NN CK>0 · new_book_block_days int NN CK>=0
 
 **library_closure**: id bigint PK · library_id FK NN · start_date date NN · end_date date NN CK>=start_date · reason varchar(200) NN
 
@@ -63,12 +63,12 @@ Spring Batch 메타 테이블은 7단계에서 Flyway로 추가한다.
 **bib_record**: id bigint PK · isbn13 varchar(13) UK NN CK(`^97[89][0-9]{10}$`) · title varchar(500) NN · volume varchar(20) · volume_title varchar(200) · author varchar(500) · publisher varchar(200) · published_year smallint (Java `Short`) · kdc varchar(20)
 - isbn13은 노션 ERD의 char(13) 대신 varchar(13) + 형식 CHECK를 쓴다. Hibernate 스키마 검증이 char를 String 매핑과 다른 타입으로 보기 때문이다. 정규화와 검증 숫자 확인은 `Isbn` 값 객체가 한다
 
-**item**: id bigint PK · library_id FK NN · bib_record_id FK NN · source_book_key bigint · barcode varchar(30) NN · call_number varchar(100) · shelf_location varchar(100) · material_type_code FK NN · status varchar(20) NN CK(AVAILABLE, ON_LOAN, RESERVED, LENT_OUT, MISSING, DAMAGED, IN_REPAIR, LOST, WITHDRAWN) · interlibrary_lendable boolean NN · acquired_at date · version bigint NN
+**item**: id bigint PK · library_id FK NN · bib_record_id FK NN · source_book_key bigint · barcode varchar(30) NN · call_number varchar(100) · shelf_location varchar(100) · material_type_code FK NN · status varchar(20) NN CK(AVAILABLE, ON_LOAN, RESERVED, LENT_OUT, MISSING, DAMAGED, IN_REPAIR, LOST, WITHDRAWN) · interlibrary_lendable boolean NN · acquired_at date · accessory_note varchar(200) (부록, 비면 없음) · version bigint NN
 - UK(library_id, barcode), UK(library_id, source_book_key), UK(id, library_id, bib_record_id)
 
 ### 상호대차
 
-**loan_request**: id bigint PK · request_no varchar(20) UK NN · patron_id FK NN · borrowing_library_id FK NN · lending_library_id bigint NN · bib_record_id bigint NN · item_id bigint NN · status varchar(20) NN CK(REQUESTED, SHIPPED, ARRIVED, ON_LOAN, UNCLAIMED, RETURNED, RETURN_SHIPPED, COMPLETED, CANCELLED, LOST) · ship_due_date date NN · pickup_due_date date · version bigint NN
+**loan_request**: id bigint PK · request_no varchar(20) UK NN · patron_id FK NN · borrowing_library_id FK NN · lending_library_id bigint NN · bib_record_id bigint NN · item_id bigint NN · status varchar(20) NN CK(REQUESTED, SHIPPED, ARRIVED, ON_LOAN, UNCLAIMED, RETURNED, RETURN_SHIPPED, COMPLETED, CANCELLED, LOST) · pickup_due_date date · version bigint NN
 - 복합 FK (item_id, lending_library_id, bib_record_id) → item(id, library_id, bib_record_id)
 - CK borrowing_library_id <> lending_library_id
 - 신청 시각은 created_at, 종료 시각은 이력에서 구한다
@@ -127,7 +127,6 @@ DB가 직접 지키는 규칙 (모두 Flyway SQL로만 표현 가능):
 | loan_request | (lending_library_id, status) | 제공관 대시보드 |
 | loan_request | (borrowing_library_id, status) | 요청관 대시보드 |
 | loan_request | (patron_id, status) | 내 목록, 동시 진행 한도 |
-| loan_request | (status, ship_due_date) | 발송 기한 초과 배치 |
 | loan_request | (status, pickup_due_date) | 미수령 배치 |
 | loan | (due_date) where returned_at is null | 반납 알림, 연체 |
 | loan_request_history | (loan_request_id, occurred_at) | 타임라인 |
@@ -142,7 +141,7 @@ DB가 직접 지키는 규칙 (모두 Flyway SQL로만 표현 가능):
 | loan_request.lending_library_id, bib_record_id | 대시보드 조회, 중복 신청 부분 UK | 복합 FK |
 | staff.role | 역할별 도서관 CK | 복합 FK |
 | loan_request.borrowing_library_id | 신청 시점 소속 기록 | 시점 기록 |
-| ship_due_date, pickup_due_date | 정책이 바뀌어도 기한 유지 | 시점 기록 |
+| pickup_due_date | 정책이 바뀌어도 기한 유지 | 시점 기록 |
 | loan_request_monthly_stats | 조회 성능 | 배치 재계산 |
 
 ## 5. 소장도서정보 API 매핑

@@ -38,7 +38,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Import(TestcontainersConfiguration.class)
 class LoanRequestRepositoryTest {
 
-	private static final LocalDate SHIP_DUE = LocalDate.of(2026, 11, 29);
+	private static final LocalDate PICKUP_DUE = LocalDate.of(2026, 12, 4);
 
 	@Autowired
 	LoanRequestRepository loanRequestRepository;
@@ -84,7 +84,7 @@ class LoanRequestRepositoryTest {
 	}
 
 	private LoanRequest request(String requestNo, Patron requester, Item item) {
-		return LoanRequest.create(requestNo, requester, item, SHIP_DUE);
+		return LoanRequest.create(requestNo, requester, item);
 	}
 
 	@Test
@@ -104,7 +104,6 @@ class LoanRequestRepositoryTest {
 		assertThat(found.getBibRecord().getIsbn13()).isEqualTo("9788985130691");
 		assertThat(found.getItem().getBarcode()).isEqualTo("EMT-TEST-1");
 		assertThat(found.getStatus()).isEqualTo(LoanRequestStatus.REQUESTED);
-		assertThat(found.getShipDueDate()).isEqualTo(SHIP_DUE);
 		assertThat(found.getPickupDueDate()).isNull();
 		assertThat(found.getVersion()).isZero();
 	}
@@ -162,7 +161,7 @@ class LoanRequestRepositoryTest {
 		// given: 앞의 요청이 반납까지 끝났다
 		LoanRequest first = loanRequestRepository.saveAndFlush(request("LR-TEST-0009", patron, jeongdokCopy1));
 		jdbcTemplate.update("update loan_request set status = 'RETURNED', pickup_due_date = ? where id = ?",
-				SHIP_DUE.plusDays(7), first.getId());
+				PICKUP_DUE, first.getId());
 
 		// when
 		LoanRequest again = loanRequestRepository.saveAndFlush(request("LR-TEST-0010", patron, jeongdokCopy2));

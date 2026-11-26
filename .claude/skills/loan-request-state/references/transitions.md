@@ -1,4 +1,4 @@
-# 상호대차 상태 전환표 (2026-11-25 기준)
+# 상호대차 상태 전환표 (2026-11-27 기준)
 
 원본은 사용자의 노션 요구사항 정의서다. 노션이 바뀌면 이 파일도 같이 고친다.
 
@@ -36,7 +36,6 @@
 | REQUESTED | SHIP | SHIPPED | LENDING_LIBRARIAN |
 | REQUESTED | CANCEL (PATRON_CANCEL) | CANCELLED | REQUESTER, BORROWING_LIBRARIAN |
 | REQUESTED | CANCEL (NOT_ON_SHELF, DAMAGED, NON_CIRCULATING, OTHER) | CANCELLED | LENDING_LIBRARIAN |
-| REQUESTED | CANCEL (SHIP_DEADLINE_EXCEEDED) | CANCELLED | SYSTEM |
 | SHIPPED | ARRIVE | ARRIVED | BORROWING_LIBRARIAN |
 | ARRIVED | CHECK_OUT (수령자는 본인 또는 가족) | ON_LOAN | BORROWING_LIBRARIAN |
 | ARRIVED | EXPIRE_PICKUP | UNCLAIMED | SYSTEM, BORROWING_LIBRARIAN |
@@ -47,6 +46,7 @@
 | RETURN_SHIPPED | COMPLETE (검수 결과 정상/훼손) | COMPLETED | LENDING_LIBRARIAN |
 
 - 종료 상태: CANCELLED, COMPLETED, LOST
+- 발송 기한은 없다. 시스템이 발송 전 요청을 취소하는 일은 없다
 - 표에 없는 전환은 모두 거부한다
 - 승인, 수락, 거절 단계는 없다 (BR-03). 연장도 없다 (BR-10)
 - 책이 이용자 쪽에 있는 구간은 요청관 사서, 서가와 배송 출발점 쪽은 제공관 사서가 처리한다
@@ -60,7 +60,7 @@
 | ON_LOAN | 자관 반납 (합성 데이터 전용) | AVAILABLE |
 | AVAILABLE | 상호대차 신청으로 배정 | RESERVED |
 | RESERVED | 발송 | LENT_OUT |
-| RESERVED | 취소: PATRON_CANCEL, SHIP_DEADLINE_EXCEEDED | AVAILABLE |
+| RESERVED | 취소: PATRON_CANCEL | AVAILABLE |
 | RESERVED | 취소: NOT_ON_SHELF | MISSING |
 | RESERVED | 취소: DAMAGED | DAMAGED |
 | RESERVED | 취소: NON_CIRCULATING | AVAILABLE + interlibrary_lendable = false |
@@ -83,7 +83,6 @@
 | NOT_ON_SHELF | LENDER | 선택 | 제공 도서관에서 자료를 찾을 수 없어 신청이 취소되었습니다 |
 | DAMAGED | LENDER | 선택 | 자료 상태 문제로 제공이 어려워 신청이 취소되었습니다 |
 | NON_CIRCULATING | LENDER | 선택 | 상호대차가 제한된 자료로 확인되어 신청이 취소되었습니다 |
-| SHIP_DEADLINE_EXCEEDED | SYSTEM | 없음 | 제공 도서관의 처리 기한이 지나 신청이 취소되었습니다 |
 | OTHER | LENDER | 필수 | 제공 도서관 사정으로 신청이 취소되었습니다 |
 
 도서관 간 메모는 이용자에게 보내지 않는다 (BR-06). 발송 불가로 끝난 요청은 다른 도서관으로 넘기지 않고, 이용자에게 다른 소장 도서관을 안내한다 (BR-07).

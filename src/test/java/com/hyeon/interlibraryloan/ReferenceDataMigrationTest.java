@@ -44,9 +44,9 @@ class ReferenceDataMigrationTest {
 	}
 
 	@Test
-	@DisplayName("취소 사유 6개가 들어가고, 메모 필수는 OTHER뿐이다")
+	@DisplayName("발송 기한 초과를 뺀 취소 사유 5개가 남고, 메모 필수는 OTHER뿐이다")
 	void cancelReasonsSeeded() {
-		assertThat(count("cancel_reason")).isEqualTo(6);
+		assertThat(count("cancel_reason")).isEqualTo(5);
 		assertThat(jdbcTemplate.queryForList(
 				"select code from cancel_reason where memo_required", String.class))
 				.containsExactly("OTHER");
@@ -57,6 +57,16 @@ class ReferenceDataMigrationTest {
 	void librariesAndPoliciesSeeded() {
 		assertThat(count("library")).isEqualTo(22);
 		assertThat(count("library_policy")).isEqualTo(22);
+	}
+
+	@Test
+	@DisplayName("22곳 모두 기본 정책이 대출 15일, 동시 5건, 수령 7일, 신간 제한 없음이다")
+	void policyDefaultsForAllLibraries() {
+		assertThat(jdbcTemplate.queryForObject("""
+				select count(*) from library_policy
+				where loan_days = 15 and max_active_requests = 5
+				  and pickup_deadline_days = 7 and new_book_block_days = 0
+				""", Integer.class)).isEqualTo(22);
 	}
 
 	private int count(String table) {

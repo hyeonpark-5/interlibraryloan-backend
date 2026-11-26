@@ -28,6 +28,12 @@ public final class BookFixtures {
 
 	/** 대출 가능하고 상호대차가 허용된 자료 */
 	public static Item availableItem(Library library, BibRecord bibRecord, MaterialType materialType, String barcode) {
+		return availableItem(library, bibRecord, materialType, barcode, null);
+	}
+
+	/** 대출 가능하고 상호대차가 허용된 자료. 부록 설명을 정할 수 있다 */
+	public static Item availableItem(Library library, BibRecord bibRecord, MaterialType materialType, String barcode,
+			String accessoryNote) {
 		return Item.builder()
 				.library(library)
 				.bibRecord(bibRecord)
@@ -37,6 +43,7 @@ public final class BookFixtures {
 				.materialType(materialType)
 				.status(ItemStatus.AVAILABLE)
 				.interlibraryLendable(true)
+				.accessoryNote(accessoryNote)
 				.build();
 	}
 }

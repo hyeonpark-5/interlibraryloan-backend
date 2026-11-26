@@ -98,6 +98,21 @@ class ItemTest {
 	}
 
 	@Test
+	@DisplayName("부록 설명이 있으면 부록이 딸린 자료이고, 비어 있거나 공백뿐이면 부록이 없는 자료다")
+	void accessory() {
+		MaterialType general = materialTypeRepository.findById("GENERAL").orElseThrow();
+
+		Item withCd = BookFixtures.availableItem(library, bib, general, "EMA-TEST-2", "  CD 1장 ");
+		Item blank = BookFixtures.availableItem(library, bib, general, "EMA-TEST-3", "   ");
+
+		assertThat(withCd.hasAccessory()).isTrue();
+		assertThat(withCd.getAccessoryNote()).isEqualTo("CD 1장");
+		assertThat(blank.hasAccessory()).isFalse();
+		assertThat(blank.getAccessoryNote()).isNull();
+		assertThat(item("GENERAL").hasAccessory()).isFalse();
+	}
+
+	@Test
 	@DisplayName("배정은 조건 확인을 건너뛸 수 없도록 apply로 할 수 없다")
 	void reserveOnlyThroughDedicatedMethod() {
 		Item item = item("GENERAL");

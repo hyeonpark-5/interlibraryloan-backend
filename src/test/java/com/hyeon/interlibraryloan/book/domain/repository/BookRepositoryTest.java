@@ -133,6 +133,23 @@ class BookRepositoryTest {
 	}
 
 	@Test
+	@DisplayName("부록 설명은 저장했다가 그대로 다시 읽힌다")
+	void accessoryNoteRoundTrip() {
+		// given
+		BibRecord bib = bibRecordRepository.save(BookFixtures.bibRecord("9788985130691"));
+		Item saved = itemRepository.save(BookFixtures.availableItem(gangnam, bib, general, "EMA000000005", "CD 1장"));
+		entityManager.flush();
+		entityManager.clear();
+
+		// when
+		Item found = itemRepository.findById(saved.getId()).orElseThrow();
+
+		// then
+		assertThat(found.hasAccessory()).isTrue();
+		assertThat(found.getAccessoryNote()).isEqualTo("CD 1장");
+	}
+
+	@Test
 	@DisplayName("DB는 정해진 목록에 없는 자료 상태를 막는다")
 	void dbRejectsUnknownStatus() {
 		// given

@@ -99,7 +99,7 @@ class LoanRequestRecordsTest {
 		Item item = itemRepository.save(BookFixtures.availableItem(
 				jeongdok, bib, materialTypeRepository.findById("GENERAL").orElseThrow(), "EMT-TEST-1"));
 		loanRequest = loanRequestRepository.save(
-				LoanRequest.create("LR-TEST-0001", patron, item, LocalDate.of(2026, 11, 29)));
+				LoanRequest.create("LR-TEST-0001", patron, item));
 		librarianUser = appUserRepository.save(AppUser.create("mt-test-librarian", UserRole.LIBRARIAN));
 	}
 

@@ -64,7 +64,7 @@ class LibraryRepositoryTest {
 	}
 
 	@Test
-	@DisplayName("도서관 정책은 도서관 id를 공유하고 기본값을 가진다")
+	@DisplayName("도서관 정책은 도서관 id를 공유하고 확인한 평균값을 기본값으로 가진다")
 	void policySharesLibraryId() {
 		// given
 		Library library = libraryRepository.findByCode("MA").orElseThrow();
@@ -74,7 +74,9 @@ class LibraryRepositoryTest {
 
 		// then
 		assertThat(policy.getLibrary().getCode()).isEqualTo("MA");
-		assertThat(policy.getLoanDays()).isEqualTo(14);
+		assertThat(policy.getLoanDays()).isEqualTo(15);
+		assertThat(policy.getMaxActiveRequests()).isEqualTo(5);
+		assertThat(policy.getPickupDeadlineDays()).isEqualTo(7);
 		assertThat(policy.getNewBookBlockDays()).isZero();
 	}
 

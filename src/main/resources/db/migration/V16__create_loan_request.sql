@@ -10,7 +10,6 @@ create table loan_request (
     bib_record_id         bigint       not null,
     item_id               bigint       not null,
     status                varchar(20)  not null,
-    ship_due_date         date         not null,
     pickup_due_date       date,
     version               bigint       not null default 0,
     created_at            timestamptz  not null,
@@ -49,8 +48,7 @@ create index ix_loan_request_lending_library_id_status on loan_request (lending_
 create index ix_loan_request_borrowing_library_id_status on loan_request (borrowing_library_id, status);
 create index ix_loan_request_patron_id_status on loan_request (patron_id, status);
 
--- 기한 초과 배치
-create index ix_loan_request_status_ship_due_date on loan_request (status, ship_due_date);
+-- 수령 기한 초과 배치
 create index ix_loan_request_status_pickup_due_date on loan_request (status, pickup_due_date);
 
 -- 배정 자료 외래키. 위 부분 유니크 인덱스는 진행 중인 행만 담아서 따로 둔다
