@@ -68,15 +68,15 @@ Spring Batch 메타 테이블은 7단계에서 Flyway로 추가한다.
 
 ### 상호대차
 
-**loan_request**: id bigint PK · request_no varchar(20) UK NN · patron_id FK NN · borrowing_library_id FK NN · lending_library_id bigint NN · bib_record_id bigint NN · item_id bigint NN · status varchar(20) NN CK(REQUESTED, SHIPPED, ARRIVED, ON_LOAN, UNCLAIMED, RETURNED, RETURN_SHIPPED, COMPLETED, CANCELLED, LOST) · pickup_due_date date · version bigint NN
+**loan_request**: id bigint PK · request_no varchar(20) UK NN · patron_id FK NN · borrowing_library_id FK NN · lending_library_id bigint NN · bib_record_id bigint NN · item_id bigint NN · status varchar(20) NN CK(REQUESTED, UNFULFILLABLE, SHIPPED, ARRIVED, ON_LOAN, UNCLAIMED, RETURNED, RETURN_SHIPPED, COMPLETED, CANCELLED, LOST) · pickup_due_date date · version bigint NN
 - 복합 FK (item_id, lending_library_id, bib_record_id) → item(id, library_id, bib_record_id)
 - CK borrowing_library_id <> lending_library_id
 - 신청 시각은 created_at, 종료 시각은 이력에서 구한다
 
-**loan_request_cancellation**: loan_request_id bigint PK FK · cancel_reason_code FK NN · memo varchar(500)
+**loan_request_cancellation**: loan_request_id bigint PK FK · cancel_reason_code FK NN · memo varchar(500) (발송 불가 확인 때 또는 바로 취소할 때 생성)
 - 취소한 사람과 시각은 이력의 CANCEL 행에 있다. 메모 필수 여부는 서비스가 cancel_reason.memo_required로 검증
 
-**loan_request_history** (추가 전용, updated_at 없음): id bigint PK · loan_request_id FK NN · from_status varchar(20) · to_status varchar(20) NN · action varchar(30) NN CK(REQUEST, SHIP, CANCEL, ARRIVE, CHECK_OUT, EXPIRE_PICKUP, CHECK_IN, REPORT_LOST, RETURN_SHIP, COMPLETE) · actor_type varchar(20) NN CK(PATRON, LIBRARIAN, SYSTEM) · actor_user_id FK · note varchar(500) · occurred_at timestamptz NN
+**loan_request_history** (추가 전용, updated_at 없음): id bigint PK · loan_request_id FK NN · from_status varchar(20) · to_status varchar(20) NN · action varchar(30) NN CK(REQUEST, SHIP, MARK_UNFULFILLABLE, CANCEL, ARRIVE, CHECK_OUT, EXPIRE_PICKUP, CHECK_IN, REPORT_LOST, RETURN_SHIP, COMPLETE) · actor_type varchar(20) NN CK(PATRON, LIBRARIAN, SYSTEM) · actor_user_id FK · note varchar(500) · occurred_at timestamptz NN
 - CK: actor_type = SYSTEM 이면 actor_user_id null, 아니면 not null
 
 **shipment**: id bigint PK · loan_request_id FK NN · direction varchar(10) NN CK(OUTBOUND, RETURN) · tracking_no varchar(50) · shipped_at timestamptz NN · received_at timestamptz CK>=shipped_at · UK(loan_request_id, direction)
@@ -110,7 +110,7 @@ DB가 직접 지키는 규칙 (모두 Flyway SQL로만 표현 가능):
 | 대상 | 종류 | 내용 |
 |---|---|---|
 | loan_request | 부분 UK | item_id where status not in (CANCELLED, COMPLETED, LOST) |
-| loan_request | 부분 UK | (patron_id, bib_record_id) where status in (REQUESTED, SHIPPED, ARRIVED, ON_LOAN) |
+| loan_request | 부분 UK | (patron_id, bib_record_id) where status in (REQUESTED, UNFULFILLABLE, SHIPPED, ARRIVED, ON_LOAN) |
 | loan_request | 복합 FK | (item_id, lending_library_id, bib_record_id) → item |
 | loan_request | CK | 요청관 <> 제공관 |
 | staff | 복합 FK + CK | 역할이 계정과 같고, 관리자 외에는 도서관 필수 |

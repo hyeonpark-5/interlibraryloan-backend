@@ -14,6 +14,7 @@ class PatronStageTest {
 	@ParameterizedTest(name = "{0} -> {1}")
 	@CsvSource({
 			"REQUESTED,      PREPARING_SHIPMENT",
+			"UNFULFILLABLE,  CANCEL_REQUIRED",
 			"SHIPPED,        IN_TRANSIT",
 			"ARRIVED,        READY_FOR_PICKUP",
 			"ON_LOAN,        ON_LOAN",

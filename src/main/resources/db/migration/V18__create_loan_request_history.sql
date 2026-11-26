@@ -15,13 +15,13 @@ create table loan_request_history (
     constraint fk_loan_request_history_loan_request_id foreign key (loan_request_id) references loan_request (id),
     constraint fk_loan_request_history_actor_user_id foreign key (actor_user_id) references app_user (id),
     constraint ck_loan_request_history_from_status check (from_status in (
-        'REQUESTED', 'SHIPPED', 'ARRIVED', 'ON_LOAN', 'UNCLAIMED',
+        'REQUESTED', 'UNFULFILLABLE', 'SHIPPED', 'ARRIVED', 'ON_LOAN', 'UNCLAIMED',
         'RETURNED', 'RETURN_SHIPPED', 'COMPLETED', 'CANCELLED', 'LOST')),
     constraint ck_loan_request_history_to_status check (to_status in (
-        'REQUESTED', 'SHIPPED', 'ARRIVED', 'ON_LOAN', 'UNCLAIMED',
+        'REQUESTED', 'UNFULFILLABLE', 'SHIPPED', 'ARRIVED', 'ON_LOAN', 'UNCLAIMED',
         'RETURNED', 'RETURN_SHIPPED', 'COMPLETED', 'CANCELLED', 'LOST')),
     constraint ck_loan_request_history_action check (action in (
-        'REQUEST', 'SHIP', 'CANCEL', 'ARRIVE', 'CHECK_OUT', 'EXPIRE_PICKUP',
+        'REQUEST', 'SHIP', 'MARK_UNFULFILLABLE', 'CANCEL', 'ARRIVE', 'CHECK_OUT', 'EXPIRE_PICKUP',
         'CHECK_IN', 'REPORT_LOST', 'RETURN_SHIP', 'COMPLETE')),
     constraint ck_loan_request_history_actor_type check (actor_type in ('PATRON', 'LIBRARIAN', 'SYSTEM')),
     -- 신청 행만 이전 상태가 없다

@@ -11,6 +11,7 @@ import static com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestActi
 import static com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestAction.CHECK_OUT;
 import static com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestAction.COMPLETE;
 import static com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestAction.EXPIRE_PICKUP;
+import static com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestAction.MARK_UNFULFILLABLE;
 import static com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestAction.REPORT_LOST;
 import static com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestAction.REQUEST;
 import static com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestAction.RETURN_SHIP;
@@ -25,10 +26,12 @@ import static com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestStat
 import static com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestStatus.RETURN_SHIPPED;
 import static com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestStatus.SHIPPED;
 import static com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestStatus.UNCLAIMED;
+import static com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestStatus.UNFULFILLABLE;
 
 import com.hyeon.interlibraryloan.loanrequest.domain.exception.LoanRequestTransitionException.Rejection;
 import com.hyeon.interlibraryloan.loanrequest.domain.exception.LoanRequestTransitionException;
 import com.hyeon.interlibraryloan.loanrequest.domain.type.ActorRelation;
+import com.hyeon.interlibraryloan.loanrequest.domain.type.CancelReasonActorScope;
 import com.hyeon.interlibraryloan.loanrequest.domain.type.CancelReasonCode;
 import com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestAction;
 import com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestStatus;
@@ -52,14 +55,16 @@ public final class LoanRequestStateMachine {
 	}
 
 	/** 행동마다 추가 입력이 필요해서 전용 메서드로만 처리하는 행동 */
-	private static final Set<LoanRequestAction> DEDICATED_ACTIONS = EnumSet.of(REQUEST, CANCEL, CHECK_OUT);
+	private static final Set<LoanRequestAction> DEDICATED_ACTIONS = EnumSet.of(REQUEST, MARK_UNFULFILLABLE, CANCEL, CHECK_OUT);
 
 	/** 대출 받는 사람이 될 수 있는 관계 (BR-15, BR-16 가족 대리 수령) */
 	private static final Set<ActorRelation> RECEIVERS = EnumSet.of(REQUESTER, FAMILY);
 
 	private static final Map<Key, Rule> RULES = Map.ofEntries(
 			rule(REQUESTED, SHIP, SHIPPED, LENDING_LIBRARIAN),
+			rule(REQUESTED, MARK_UNFULFILLABLE, UNFULFILLABLE, LENDING_LIBRARIAN),
 			rule(REQUESTED, CANCEL, CANCELLED, REQUESTER, BORROWING_LIBRARIAN, LENDING_LIBRARIAN),
+			rule(UNFULFILLABLE, CANCEL, CANCELLED, REQUESTER, BORROWING_LIBRARIAN, LENDING_LIBRARIAN),
 			rule(SHIPPED, ARRIVE, ARRIVED, BORROWING_LIBRARIAN),
 			rule(ARRIVED, CHECK_OUT, ON_LOAN, BORROWING_LIBRARIAN),
 			rule(ARRIVED, EXPIRE_PICKUP, UNCLAIMED, SYSTEM, BORROWING_LIBRARIAN),
@@ -93,13 +98,37 @@ public final class LoanRequestStateMachine {
 		return resolve(from, action, relation).to();
 	}
 
-	/** 취소. 관계에 맞는 사유만 고를 수 있다. */
+	/**
+	 * 발송 불가 확인. 제공관 사서가 서가에 없거나 훼손된 것을 확인하고 제공관 사유를 기록한다.
+	 * 요청은 취소되지 않고 이용자의 취소를 기다린다.
+	 */
+	public static LoanRequestStatus markUnfulfillable(LoanRequestStatus from, CancelReasonCode reason,
+			ActorRelation relation) {
+		Objects.requireNonNull(reason, "reason");
+		Rule rule = resolve(from, MARK_UNFULFILLABLE, relation);
+		if (reason.getScope() != CancelReasonActorScope.LENDER) {
+			throw new LoanRequestTransitionException(Rejection.CANCEL_REASON_NOT_ALLOWED,
+					reason + "은(는) 발송 불가 사유가 아닙니다");
+		}
+		return rule.to();
+	}
+
+	/**
+	 * 취소.
+	 * <p>
+	 * 발송 전(REQUESTED)에는 관계에 맞는 사유만 고를 수 있다.
+	 * 발송 불가 확인(UNFULFILLABLE) 뒤에는 누가 취소하든 확인 때 기록한 제공관 사유를 넘긴다.
+	 * 그래야 이용자가 취소해도 자료가 그 사유대로 처리된다.
+	 */
 	public static LoanRequestStatus cancel(LoanRequestStatus from, CancelReasonCode reason, ActorRelation relation) {
 		Objects.requireNonNull(reason, "reason");
 		Rule rule = resolve(from, CANCEL, relation);
-		if (!reason.getScope().permits(relation)) {
+		boolean reasonAllowed = from == UNFULFILLABLE
+				? reason.getScope() == CancelReasonActorScope.LENDER
+				: reason.getScope().permits(relation);
+		if (!reasonAllowed) {
 			throw new LoanRequestTransitionException(Rejection.CANCEL_REASON_NOT_ALLOWED,
-					relation + "은(는) " + reason + " 사유로 취소할 수 없습니다");
+					relation + "은(는) " + from + " 상태에서 " + reason + " 사유로 취소할 수 없습니다");
 		}
 		return rule.to();
 	}

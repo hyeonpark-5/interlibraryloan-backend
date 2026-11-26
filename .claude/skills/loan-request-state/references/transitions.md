@@ -13,7 +13,7 @@
 | 진행 중 기준 (5절) | `loanrequest.domain.type.LoanRequestStatus`의 `isPatronActive()`, `isItemActive()` |
 | 이용자 표시 단계 (6절) | `loanrequest.domain.type.PatronStage` |
 
-신청은 `request()`, 취소는 `cancel()`, 대출은 `checkOut()` 전용 메서드를 쓰고, 나머지 행동은 `transit()`을 쓴다.
+신청은 `request()`, 발송 불가 확인은 `markUnfulfillable()`, 취소는 `cancel()`, 대출은 `checkOut()` 전용 메서드를 쓰고, 나머지 행동은 `transit()`을 쓴다.
 
 ## 1. 관계 (행위자가 이 요청에서 어느 쪽인가)
 
@@ -32,10 +32,12 @@
 
 | 현재 상태 | 행위 | 다음 상태 | 허용 관계 |
 |---|---|---|---|
-| 시작 | REQUEST (사전 차단 통과, 자료 자동 배정) | REQUESTED | REQUESTER |
+| 시작 | REQUEST (사전 차단 통과, 이용자가 고른 자료 배정) | REQUESTED | REQUESTER |
 | REQUESTED | SHIP | SHIPPED | LENDING_LIBRARIAN |
 | REQUESTED | CANCEL (PATRON_CANCEL) | CANCELLED | REQUESTER, BORROWING_LIBRARIAN |
+| REQUESTED | MARK_UNFULFILLABLE (NOT_ON_SHELF, DAMAGED, NON_CIRCULATING, OTHER) | UNFULFILLABLE | LENDING_LIBRARIAN |
 | REQUESTED | CANCEL (NOT_ON_SHELF, DAMAGED, NON_CIRCULATING, OTHER) | CANCELLED | LENDING_LIBRARIAN |
+| UNFULFILLABLE | CANCEL (발송 불가 확인 때 기록한 사유) | CANCELLED | REQUESTER, BORROWING_LIBRARIAN, LENDING_LIBRARIAN |
 | SHIPPED | ARRIVE | ARRIVED | BORROWING_LIBRARIAN |
 | ARRIVED | CHECK_OUT (수령자는 본인 또는 가족) | ON_LOAN | BORROWING_LIBRARIAN |
 | ARRIVED | EXPIRE_PICKUP | UNCLAIMED | SYSTEM, BORROWING_LIBRARIAN |
@@ -47,6 +49,8 @@
 
 - 종료 상태: CANCELLED, COMPLETED, LOST
 - 발송 기한은 없다. 시스템이 발송 전 요청을 취소하는 일은 없다
+- 발송 불가 흐름: 제공관 사서가 서가에 없거나 훼손된 것을 확인하면 사유를 기록하고(MARK_UNFULFILLABLE) 이용자에게 알린다. 민원을 줄이려고 취소는 이용자가 직접 하도록 안내한다. 이용자가 취소하든 사서가 취소하든 기록된 사유로 취소되므로 자료는 그 사유대로 처리된다. 제공관 사서가 REQUESTED에서 사유와 함께 바로 취소하는 길도 남겨 둔다
+- 발송 불가 확인 후 책을 다시 찾았을 때 발송으로 되돌리는 전환은 없다. 실제 업무 방식이 확인되면 추가한다
 - 표에 없는 전환은 모두 거부한다
 - 승인, 수락, 거절 단계는 없다 (BR-03). 연장도 없다 (BR-10)
 - 책이 이용자 쪽에 있는 구간은 요청관 사서, 서가와 배송 출발점 쪽은 제공관 사서가 처리한다
@@ -91,14 +95,17 @@
 
 | 기준 | 상태 | 쓰는 곳 | DB |
 |---|---|---|---|
-| 이용자 기준 | REQUESTED, SHIPPED, ARRIVED, ON_LOAN | 같은 서지 중복 신청 금지 (BR-20), 동시 진행 한도 | ux_loan_request_patron_bib_active |
+| 이용자 기준 | REQUESTED, UNFULFILLABLE, SHIPPED, ARRIVED, ON_LOAN | 같은 서지 중복 신청 금지 (BR-20), 동시 진행 한도 | ux_loan_request_patron_bib_active |
 | 자료 기준 | 종료 상태(CANCELLED, COMPLETED, LOST)가 아닌 전부 | 자료 하나에 진행 중 요청 하나 (BR-04) | ux_loan_request_item_active |
+
+UNFULFILLABLE이 이용자 기준에 들어가는 이유: 같은 도서관의 다른 권으로 다시 신청하려면 먼저 기존 건을 취소해야 한다.
 
 ## 6. 이용자 표시 단계
 
 | 이용자 표시 | 내부 상태 |
 |---|---|
 | 발송 준비 중 | REQUESTED |
+| 취소 필요 | UNFULFILLABLE |
 | 배송 중 | SHIPPED |
 | 수령 대기 | ARRIVED |
 | 대출 중 | ON_LOAN |
@@ -110,11 +117,10 @@
 
 ## 7. 사전 차단 (신청 시점 검증, BR-01, BR-02, BR-20)
 
-하나라도 걸리면 요청을 만들지 않는다.
+하나라도 걸리면 요청을 만들지 않는다. 요청관에 대출 가능한 같은 서지가 있어도 막지 않는다 (담당자가 재량으로 연락).
 
-- 자료: 배정 가능한 자료가 제공관에 없음
+- 자료: 이용자가 고른 자료가 배정 가능한 상태가 아님
 - 자료 유형: 상호대차 불허 유형, 신간 제한 기간
 - 도서관: 요청관 또는 제공관이 상호대차 미참여, 중단 기간
 - 이용자: 연체 중, 정지, 동시 진행 한도 초과, 같은 서지 진행 중
-- 자관: 요청관에 대출 가능한 같은 서지가 있음
 - 요청관과 제공관이 같음

@@ -9,6 +9,8 @@ package com.hyeon.interlibraryloan.loanrequest.domain.type;
 public enum LoanRequestStatus {
 	/** 신청됨, 자료 배정됨, 발송 대기 */
 	REQUESTED,
+	/** 제공관이 서가에 없거나 훼손된 것을 확인하고 사유를 기록함. 이용자의 취소를 기다린다 */
+	UNFULFILLABLE,
 	/** 제공관이 발송함 */
 	SHIPPED,
 	/** 요청관에 도착함, 수령 대기 */
@@ -32,17 +34,18 @@ public enum LoanRequestStatus {
 	public boolean isTerminal() {
 		return switch (this) {
 			case CANCELLED, COMPLETED, LOST -> true;
-			case REQUESTED, SHIPPED, ARRIVED, ON_LOAN, UNCLAIMED, RETURNED, RETURN_SHIPPED -> false;
+			case REQUESTED, UNFULFILLABLE, SHIPPED, ARRIVED, ON_LOAN, UNCLAIMED, RETURNED, RETURN_SHIPPED -> false;
 		};
 	}
 
 	/**
 	 * 이용자 기준 진행 중. 같은 서지 중복 신청 금지(BR-20)와 동시 진행 한도에 쓴다.
 	 * 이용자는 반납한 순간 끝난 것이므로 반납 이후 상태는 포함하지 않는다.
+	 * 발송 불가 확인 상태는 포함한다. 다른 권으로 다시 신청하려면 먼저 이 건을 취소해야 한다.
 	 */
 	public boolean isPatronActive() {
 		return switch (this) {
-			case REQUESTED, SHIPPED, ARRIVED, ON_LOAN -> true;
+			case REQUESTED, UNFULFILLABLE, SHIPPED, ARRIVED, ON_LOAN -> true;
 			case UNCLAIMED, RETURNED, RETURN_SHIPPED, COMPLETED, CANCELLED, LOST -> false;
 		};
 	}

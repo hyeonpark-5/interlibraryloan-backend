@@ -10,6 +10,7 @@ import static com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestStat
 import static com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestStatus.RETURN_SHIPPED;
 import static com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestStatus.SHIPPED;
 import static com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestStatus.UNCLAIMED;
+import static com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestStatus.UNFULFILLABLE;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.Arrays;
@@ -31,16 +32,17 @@ class LoanRequestStatusTest {
 	}
 
 	@Test
-	@DisplayName("BR-20 이용자 기준 진행 중은 신청부터 대출 중까지다")
+	@DisplayName("BR-20 이용자 기준 진행 중은 신청부터 대출 중까지이고, 취소를 기다리는 발송 불가 확인도 포함한다")
 	void patronActive() {
 		assertThat(matching(LoanRequestStatus::isPatronActive))
-				.containsExactlyInAnyOrder(REQUESTED, SHIPPED, ARRIVED, ON_LOAN);
+				.containsExactlyInAnyOrder(REQUESTED, UNFULFILLABLE, SHIPPED, ARRIVED, ON_LOAN);
 	}
 
 	@Test
 	@DisplayName("BR-04 자료 기준 진행 중은 회송이 끝날 때까지다")
 	void itemActive() {
 		assertThat(matching(LoanRequestStatus::isItemActive))
-				.containsExactlyInAnyOrder(REQUESTED, SHIPPED, ARRIVED, ON_LOAN, UNCLAIMED, RETURNED, RETURN_SHIPPED);
+				.containsExactlyInAnyOrder(REQUESTED, UNFULFILLABLE, SHIPPED, ARRIVED, ON_LOAN, UNCLAIMED, RETURNED,
+						RETURN_SHIPPED);
 	}
 }

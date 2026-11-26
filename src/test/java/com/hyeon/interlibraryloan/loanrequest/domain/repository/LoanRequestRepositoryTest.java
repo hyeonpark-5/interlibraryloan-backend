@@ -156,6 +156,32 @@ class LoanRequestRepositoryTest {
 	}
 
 	@Test
+	@DisplayName("BR-20 발송 불가 확인된 건을 취소하기 전에는 같은 도서관의 다른 권으로 다시 신청할 수 없다")
+	void unfulfillableBlocksRerequestUntilCancelled() {
+		// given: 1권이 서가에 없어 발송 불가 확인됐다
+		LoanRequest first = loanRequestRepository.saveAndFlush(request("LR-TEST-0012", patron, jeongdokCopy1));
+		jdbcTemplate.update("update loan_request set status = 'UNFULFILLABLE' where id = ?", first.getId());
+
+		// when, then: 취소 전에는 2권으로 재신청이 막힌다
+		assertThatThrownBy(() -> loanRequestRepository.saveAndFlush(request("LR-TEST-0013", patron, jeongdokCopy2)))
+				.isInstanceOf(DataIntegrityViolationException.class);
+	}
+
+	@Test
+	@DisplayName("BR-20 발송 불가 확인된 건을 취소하면 다른 권으로 다시 신청할 수 있다")
+	void rerequestAfterUnfulfillableCancelled() {
+		// given
+		LoanRequest first = loanRequestRepository.saveAndFlush(request("LR-TEST-0014", patron, jeongdokCopy1));
+		jdbcTemplate.update("update loan_request set status = 'CANCELLED' where id = ?", first.getId());
+
+		// when
+		LoanRequest again = loanRequestRepository.saveAndFlush(request("LR-TEST-0015", patron, jeongdokCopy2));
+
+		// then
+		assertThat(again.getId()).isNotNull();
+	}
+
+	@Test
 	@DisplayName("BR-20 반납한 뒤에는 같은 서지를 다시 신청할 수 있다")
 	void patronCanRequestAgainAfterReturn() {
 		// given: 앞의 요청이 반납까지 끝났다

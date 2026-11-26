@@ -23,14 +23,14 @@ create table loan_request (
     constraint fk_loan_request_item foreign key (item_id, lending_library_id, bib_record_id)
         references item (id, library_id, bib_record_id),
     constraint ck_loan_request_status check (status in (
-        'REQUESTED', 'SHIPPED', 'ARRIVED', 'ON_LOAN', 'UNCLAIMED',
+        'REQUESTED', 'UNFULFILLABLE', 'SHIPPED', 'ARRIVED', 'ON_LOAN', 'UNCLAIMED',
         'RETURNED', 'RETURN_SHIPPED', 'COMPLETED', 'CANCELLED', 'LOST')),
     -- 자기 도서관 책은 상호대차로 빌리지 않는다
     constraint ck_loan_request_libraries_differ check (borrowing_library_id <> lending_library_id),
     -- 수령 기한은 도착할 때 정해진다. 도착 전 상태에는 없고, 도착 이후 상태에는 반드시 있다
     constraint ck_loan_request_pickup_due_date check (
-        (status in ('REQUESTED', 'SHIPPED', 'CANCELLED') and pickup_due_date is null)
-        or (status not in ('REQUESTED', 'SHIPPED', 'CANCELLED') and pickup_due_date is not null))
+        (status in ('REQUESTED', 'UNFULFILLABLE', 'SHIPPED', 'CANCELLED') and pickup_due_date is null)
+        or (status not in ('REQUESTED', 'UNFULFILLABLE', 'SHIPPED', 'CANCELLED') and pickup_due_date is not null))
 );
 
 -- 자료 기준 진행 중: 자료 하나에는 진행 중인 요청이 하나뿐이다 (BR-04)
@@ -39,9 +39,10 @@ create unique index ux_loan_request_item_active
     where status not in ('CANCELLED', 'COMPLETED', 'LOST');
 
 -- 이용자 기준 진행 중: 같은 이용자가 같은 서지를 두 번 신청할 수 없다 (BR-20)
+-- 발송 불가 확인 상태도 포함한다. 다른 권으로 다시 신청하려면 먼저 이 건을 취소해야 한다
 create unique index ux_loan_request_patron_bib_active
     on loan_request (patron_id, bib_record_id)
-    where status in ('REQUESTED', 'SHIPPED', 'ARRIVED', 'ON_LOAN');
+    where status in ('REQUESTED', 'UNFULFILLABLE', 'SHIPPED', 'ARRIVED', 'ON_LOAN');
 
 -- 사서 대시보드와 이용자 목록. 첫 컬럼이 각 외래키라 외래키 인덱스를 겸한다
 create index ix_loan_request_lending_library_id_status on loan_request (lending_library_id, status);

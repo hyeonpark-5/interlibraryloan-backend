@@ -8,7 +8,9 @@ public enum LoanRequestAction {
 	REQUEST,
 	/** 발송 */
 	SHIP,
-	/** 취소 (이용자 취소, 발송 불가, 발송 기한 초과) */
+	/** 발송 불가 확인. 제공관이 사유를 기록하고 이용자의 취소를 기다린다 */
+	MARK_UNFULFILLABLE,
+	/** 취소 (이용자 취소, 발송 불가) */
 	CANCEL,
 	/** 도착 확인 */
 	ARRIVE,

@@ -12,6 +12,8 @@ import lombok.RequiredArgsConstructor;
 public enum PatronStage {
 
 	PREPARING_SHIPMENT("발송 준비 중"),
+	/** 제공 도서관이 보낼 수 없다고 확인했다. 이용자가 직접 취소하도록 안내한다 */
+	CANCEL_REQUIRED("취소 필요"),
 	IN_TRANSIT("배송 중"),
 	READY_FOR_PICKUP("수령 대기"),
 	ON_LOAN("대출 중"),
@@ -30,6 +32,7 @@ public enum PatronStage {
 		Objects.requireNonNull(status, "status");
 		return switch (status) {
 			case REQUESTED -> PREPARING_SHIPMENT;
+			case UNFULFILLABLE -> CANCEL_REQUIRED;
 			case SHIPPED -> IN_TRANSIT;
 			case ARRIVED -> READY_FOR_PICKUP;
 			case ON_LOAN -> ON_LOAN;

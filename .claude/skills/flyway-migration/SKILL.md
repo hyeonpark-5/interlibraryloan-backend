@@ -89,7 +89,7 @@ create unique index ux_loan_request_item_active
 -- 이용자 기준 진행 중: 같은 서지 중복 신청 금지 (BR-20)
 create unique index ux_loan_request_patron_bib_active
     on loan_request (patron_id, bib_record_id)
-    where status in ('REQUESTED','SHIPPED','ARRIVED','ON_LOAN');
+    where status in ('REQUESTED','UNFULFILLABLE','SHIPPED','ARRIVED','ON_LOAN');
 
 -- 제공관과 서지가 배정 자료와 어긋나지 않게
 constraint fk_loan_request_item foreign key (item_id, lending_library_id, bib_record_id)
