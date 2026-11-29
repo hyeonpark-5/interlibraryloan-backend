@@ -1,5 +1,9 @@
 package com.hyeon.interlibraryloan.loanrequest.domain.type;
 
+import java.util.Arrays;
+import java.util.Set;
+import java.util.stream.Collectors;
+
 /**
  * 상호대차 요청 상태.
  * <p>
@@ -48,6 +52,13 @@ public enum LoanRequestStatus {
 			case REQUESTED, UNFULFILLABLE, SHIPPED, ARRIVED, ON_LOAN -> true;
 			case UNCLAIMED, RETURNED, RETURN_SHIPPED, COMPLETED, CANCELLED, LOST -> false;
 		};
+	}
+
+	/** 이용자 기준 진행 중인 상태 모두. 조회 조건에 쓴다 */
+	public static Set<LoanRequestStatus> patronActiveStatuses() {
+		return Arrays.stream(values())
+				.filter(LoanRequestStatus::isPatronActive)
+				.collect(Collectors.toUnmodifiableSet());
 	}
 
 	/**

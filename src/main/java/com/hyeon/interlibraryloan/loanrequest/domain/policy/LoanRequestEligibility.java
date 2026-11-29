@@ -32,8 +32,8 @@ public final class LoanRequestEligibility {
 		if (isSuspended(conditions.patronStatus(), conditions.suspendedUntil(), conditions.today())) {
 			reasons.add(RequestBlockReason.PATRON_SUSPENDED);
 		}
-		if (conditions.hasOverdueLoan()) {
-			reasons.add(RequestBlockReason.PATRON_OVERDUE);
+		if (conditions.overdueAtLendingLibrary()) {
+			reasons.add(RequestBlockReason.OVERDUE_AT_LENDING_LIBRARY);
 		}
 		if (conditions.activeRequestCount() >= conditions.maxActiveRequests()) {
 			reasons.add(RequestBlockReason.ACTIVE_LIMIT_REACHED);

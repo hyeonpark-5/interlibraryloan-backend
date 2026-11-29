@@ -24,7 +24,7 @@ class LoanRequestEligibilityTest {
 	private static final class Conditions {
 		PatronStatus patronStatus = PatronStatus.ACTIVE;
 		LocalDate suspendedUntil = null;
-		boolean hasOverdueLoan = false;
+		boolean overdueAtLendingLibrary = false;
 		int activeRequestCount = 0;
 		int maxActiveRequests = 5;
 		boolean sameBibInProgress = false;
@@ -34,7 +34,7 @@ class LoanRequestEligibilityTest {
 		Set<InterlibraryIneligibleReason> itemReasons = Set.of();
 
 		RequestConditions build() {
-			return new RequestConditions(patronStatus, suspendedUntil, hasOverdueLoan, activeRequestCount,
+			return new RequestConditions(patronStatus, suspendedUntil, overdueAtLendingLibrary, activeRequestCount,
 					maxActiveRequests, sameBibInProgress, sameLibrary, borrowingLibraryEnabled, lendingLibraryEnabled,
 					itemReasons, TODAY);
 		}
@@ -93,12 +93,12 @@ class LoanRequestEligibilityTest {
 	}
 
 	@Test
-	@DisplayName("BR-02 연체 중인 상호대차 자료가 있으면 신청할 수 없다")
+	@DisplayName("BR-02 고른 자료의 도서관에서 빌린 책이 연체 중이면 신청할 수 없다")
 	void overdue() {
 		Conditions c = new Conditions();
-		c.hasOverdueLoan = true;
+		c.overdueAtLendingLibrary = true;
 
-		assertThat(evaluate(c)).containsExactly(RequestBlockReason.PATRON_OVERDUE);
+		assertThat(evaluate(c)).containsExactly(RequestBlockReason.OVERDUE_AT_LENDING_LIBRARY);
 	}
 
 	@ParameterizedTest(name = "진행 중 {0}건, 막힘 {1}")
@@ -171,7 +171,7 @@ class LoanRequestEligibilityTest {
 	void collectsAllReasons() {
 		// given
 		Conditions c = new Conditions();
-		c.hasOverdueLoan = true;
+		c.overdueAtLendingLibrary = true;
 		c.activeRequestCount = 5;
 		c.sameBibInProgress = true;
 		c.itemReasons = Set.of(InterlibraryIneligibleReason.NOT_AVAILABLE,
@@ -182,7 +182,7 @@ class LoanRequestEligibilityTest {
 
 		// then
 		assertThat(reasons).containsExactlyInAnyOrder(
-				RequestBlockReason.PATRON_OVERDUE,
+				RequestBlockReason.OVERDUE_AT_LENDING_LIBRARY,
 				RequestBlockReason.ACTIVE_LIMIT_REACHED,
 				RequestBlockReason.SAME_BIB_IN_PROGRESS,
 				RequestBlockReason.ITEM_NOT_AVAILABLE,

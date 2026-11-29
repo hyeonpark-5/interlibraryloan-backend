@@ -1,12 +1,23 @@
 package com.hyeon.interlibraryloan.member.domain.repository;
 
 import com.hyeon.interlibraryloan.member.domain.entity.Patron;
+import jakarta.persistence.LockModeType;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
 
 public interface PatronRepository extends JpaRepository<Patron, Long> {
 
 	Optional<Patron> findByLibraryIdAndCardNumber(Long libraryId, String cardNumber);
 
 	long countByLibraryId(Long libraryId);
+
+	/**
+	 * 이용자 행을 잠그고 읽는다. 같은 이용자의 신청을 한 줄로 세워,
+	 * 동시에 두 건을 신청해 진행 중 한도를 넘는 일을 막는다.
+	 */
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select p from Patron p where p.id = :id")
+	Optional<Patron> findByIdForUpdate(Long id);
 }
