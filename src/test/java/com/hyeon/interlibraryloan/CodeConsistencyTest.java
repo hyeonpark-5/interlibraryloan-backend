@@ -10,6 +10,7 @@ import com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestStatus;
 import com.hyeon.interlibraryloan.loanrequest.domain.type.ShipmentDirection;
 import com.hyeon.interlibraryloan.member.domain.type.PatronStatus;
 import com.hyeon.interlibraryloan.member.domain.type.UserRole;
+import java.time.DayOfWeek;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
@@ -101,6 +102,13 @@ class CodeConsistencyTest {
 	void actorTypeCheck() {
 		assertThat(checkConstraintValues("ck_loan_request_history_actor_type"))
 				.isEqualTo(names(ActorType.values()));
+	}
+
+	@Test
+	@DisplayName("정기 휴관일의 요일 CHECK 제약과 DayOfWeek의 값 목록이 같다")
+	void regularClosureDayOfWeekCheck() {
+		assertThat(checkConstraintValues("ck_library_regular_closure_day_of_week"))
+				.isEqualTo(names(DayOfWeek.values()));
 	}
 
 	@Test

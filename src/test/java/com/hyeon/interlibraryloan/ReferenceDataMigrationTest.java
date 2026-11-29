@@ -69,6 +69,43 @@ class ReferenceDataMigrationTest {
 				""", Integer.class)).isEqualTo(22);
 	}
 
+	@Test
+	@DisplayName("22곳 모두 정기 휴관일이 한 달에 두 번, 같은 요일이고, 첫째·셋째 주이거나 둘째·넷째 주다")
+	void regularClosuresForAllLibraries() {
+		assertThat(count("library_regular_closure")).isEqualTo(44);
+		assertThat(jdbcTemplate.queryForObject("""
+				select count(*) from (
+				    select library_id
+				    from library_regular_closure
+				    group by library_id
+				    having count(*) = 2
+				       and count(distinct day_of_week) = 1
+				       and string_agg(week_of_month::text, ',' order by week_of_month) in ('1,3', '2,4')
+				) t
+				""", Integer.class)).isEqualTo(22);
+	}
+
+	@Test
+	@DisplayName("강남도서관은 첫째·셋째 수요일, 종로도서관은 둘째·넷째 월요일에 쉰다")
+	void regularClosureSamples() {
+		assertThat(regularClosureOf("MA")).isEqualTo("1,3 WEDNESDAY");
+		assertThat(regularClosureOf("MU")).isEqualTo("2,4 MONDAY");
+	}
+
+	@Test
+	@DisplayName("공휴일은 기준 데이터로 넣지 않는다")
+	void noSeededHolidays() {
+		assertThat(count("public_holiday")).isZero();
+	}
+
+	private String regularClosureOf(String libraryCode) {
+		return jdbcTemplate.queryForObject("""
+				select string_agg(c.week_of_month::text, ',' order by c.week_of_month) || ' ' || min(c.day_of_week)
+				from library_regular_closure c join library l on l.id = c.library_id
+				where l.code = ?
+				""", String.class, libraryCode);
+	}
+
 	private int count(String table) {
 		return jdbcTemplate.queryForObject("select count(*) from " + table, Integer.class);
 	}

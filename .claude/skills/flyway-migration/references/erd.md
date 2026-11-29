@@ -17,6 +17,8 @@
 | district, material_type, library, library_policy | Flyway 기준 데이터 | 1 |
 | cancel_reason | Flyway 기준 데이터 | 2 |
 | library_closure | 운영 중 입력 | 1 |
+| library_regular_closure | Flyway 기준 데이터 (서울시 공공도서관 현황정보의 정기 휴관일) | 2 |
+| public_holiday | 운영 중 입력 또는 공공 API 적재. 기준 데이터로 넣지 않는다 | 2 |
 | app_user, staff, patron | 합성 | 1 |
 | bib_record | 소장도서정보 API | 1 |
 | item | API + 합성(상태, 입수일) | 1 |
@@ -45,6 +47,10 @@ Spring Batch 메타 테이블은 7단계에서 Flyway로 추가한다.
 **library_policy**: library_id bigint PK FK · loan_days int NN CK>0 · max_active_requests int NN CK>0 · pickup_deadline_days int NN CK>0 · new_book_block_days int NN CK>=0
 
 **library_closure**: id bigint PK · library_id FK NN · start_date date NN · end_date date NN CK>=start_date · reason varchar(200) NN
+
+**library_regular_closure**: id bigint PK · library_id FK NN · week_of_month int NN CK 1~5 (그 달에 몇 번째로 오는 요일인가) · day_of_week varchar(10) NN CK(MONDAY~SUNDAY) · UK(library_id, week_of_month, day_of_week). 한 달에 두 번 쉬면 두 행
+
+**public_holiday**: holiday_date date PK · name varchar(50) NN · created_at만 있음. 모든 도서관이 쉬는 날
 
 ### 사람과 계정
 
