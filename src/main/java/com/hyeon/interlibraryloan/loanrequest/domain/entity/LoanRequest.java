@@ -193,6 +193,26 @@ public class LoanRequest extends BaseTimeEntity {
 	}
 
 	/**
+	 * 회송. 책을 가진 도서관이 제공관으로 돌려보냈다.
+	 * 반납된 책은 반납받은 도서관 사서가, 찾아가지 않은 책은 요청관 사서가 보낸다.
+	 *
+	 * @throws LoanRequestTransitionException 반납됨이나 미수령 상태가 아니거나, 책을 가진 도서관의 사서가 아닌 경우.
+	 *                                        이때 상태는 바뀌지 않는다
+	 */
+	public void returnShip(ActorRelation relation) {
+		this.status = LoanRequestStateMachine.transit(status, LoanRequestAction.RETURN_SHIP, relation);
+	}
+
+	/**
+	 * 완료. 제공관 사서가 돌아온 책을 받아 검수했다. 요청이 끝난다.
+	 *
+	 * @throws LoanRequestTransitionException 회송된 상태가 아니거나 제공관 사서가 아닌 경우. 이때 상태는 바뀌지 않는다
+	 */
+	public void complete(ActorRelation relation) {
+		this.status = LoanRequestStateMachine.transit(status, LoanRequestAction.COMPLETE, relation);
+	}
+
+	/**
 	 * 발송 재개. 발송 불가로 확인했던 책을 다시 찾아 발송 대기로 되돌린다.
 	 *
 	 * @throws LoanRequestTransitionException 발송 불가 확인 상태가 아니거나 제공관 사서가 아닌 경우. 이때 상태는 바뀌지 않는다
