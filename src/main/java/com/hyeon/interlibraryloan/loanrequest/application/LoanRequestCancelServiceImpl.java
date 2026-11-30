@@ -3,6 +3,7 @@ package com.hyeon.interlibraryloan.loanrequest.application;
 import com.hyeon.interlibraryloan.book.domain.entity.Item;
 import com.hyeon.interlibraryloan.book.domain.repository.ItemRepository;
 import com.hyeon.interlibraryloan.common.exception.ErrorCode;
+import com.hyeon.interlibraryloan.common.exception.InvalidInputException;
 import com.hyeon.interlibraryloan.common.exception.NotFoundException;
 import com.hyeon.interlibraryloan.common.vo.Actor;
 import com.hyeon.interlibraryloan.loanrequest.domain.entity.CancelReason;
@@ -104,6 +105,9 @@ public class LoanRequestCancelServiceImpl implements LoanRequestCancelService {
 	private LoanRequestCancellation cancellationOf(LoanRequest loanRequest, CancelReasonCode reason, String memo) {
 		CancelReason cancelReason = cancelReasonRepository.findById(reason.name())
 				.orElseThrow(() -> new IllegalStateException("취소 사유 코드가 테이블에 없습니다: " + reason));
+		if (cancelReason.isMemoRequired() && (memo == null || memo.isBlank())) {
+			throw new InvalidInputException(cancelReason.getName() + " 사유는 메모를 적어야 합니다");
+		}
 		return LoanRequestCancellation.of(loanRequest, cancelReason, memo);
 	}
 
@@ -115,7 +119,7 @@ public class LoanRequestCancelServiceImpl implements LoanRequestCancelService {
 
 	private static CancelReasonCode requireReason(CancelReasonCode reason) {
 		if (reason == null) {
-			throw new IllegalArgumentException("취소 사유를 골라야 합니다");
+			throw new InvalidInputException("취소 사유를 골라야 합니다");
 		}
 		return reason;
 	}

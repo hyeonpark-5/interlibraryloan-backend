@@ -13,6 +13,7 @@ import com.hyeon.interlibraryloan.book.domain.repository.BibRecordRepository;
 import com.hyeon.interlibraryloan.book.domain.repository.ItemRepository;
 import com.hyeon.interlibraryloan.book.domain.repository.MaterialTypeRepository;
 import com.hyeon.interlibraryloan.book.domain.type.ItemStatus;
+import com.hyeon.interlibraryloan.common.exception.InvalidInputException;
 import com.hyeon.interlibraryloan.common.exception.NotFoundException;
 import com.hyeon.interlibraryloan.common.type.ActorType;
 import com.hyeon.interlibraryloan.common.vo.Actor;
@@ -248,7 +249,7 @@ class LoanRequestCancelServiceTest {
 		void otherReasonNeedsMemo() {
 			// when, then: 메모가 없으면 받지 않는다
 			assertThatThrownBy(() -> cancel(CancelReasonCode.OTHER, " ", lendingLibrarian))
-					.isInstanceOf(IllegalArgumentException.class);
+					.isInstanceOf(InvalidInputException.class);
 			assertNothingChanged(LoanRequestStatus.REQUESTED, 1);
 
 			// when: 메모가 있으면 취소된다
@@ -285,7 +286,7 @@ class LoanRequestCancelServiceTest {
 		@DisplayName("발송 전 취소는 사유를 골라야 한다")
 		void reasonRequired() {
 			assertThatThrownBy(() -> service.cancel(CancelLoanCommand.withRecordedReason(requestId), requester))
-					.isInstanceOf(IllegalArgumentException.class);
+					.isInstanceOf(InvalidInputException.class);
 			assertNothingChanged(LoanRequestStatus.REQUESTED, 1);
 		}
 

@@ -1,5 +1,6 @@
 package com.hyeon.interlibraryloan.loanrequest.application;
 
+import com.hyeon.interlibraryloan.common.exception.InvalidInputException;
 import com.hyeon.interlibraryloan.common.exception.NotFoundException;
 import com.hyeon.interlibraryloan.common.vo.Actor;
 import com.hyeon.interlibraryloan.loanrequest.domain.exception.LoanRequestTransitionException;
@@ -18,7 +19,7 @@ public interface LoanRequestReturnService {
 	 * </ul>
 	 *
 	 * @throws LoanRequestTransitionException 참여 도서관 사서가 아니거나, 대출 중이 아니거나, 부록을 확인하지 않은 경우
-	 * @throws IllegalArgumentException       제공관에서 받는데 검수 결과가 없는 경우
+	 * @throws InvalidInputException          제공관에서 받는데 검수 결과가 없는 경우
 	 * @throws NotFoundException              요청이 없는 경우
 	 */
 	void checkIn(CheckInLoanCommand command, Actor actor);

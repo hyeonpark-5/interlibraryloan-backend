@@ -4,6 +4,7 @@ import com.hyeon.interlibraryloan.book.domain.entity.Item;
 import com.hyeon.interlibraryloan.book.domain.repository.ItemRepository;
 import com.hyeon.interlibraryloan.book.domain.type.ItemEvent;
 import com.hyeon.interlibraryloan.common.exception.ErrorCode;
+import com.hyeon.interlibraryloan.common.exception.InvalidInputException;
 import com.hyeon.interlibraryloan.common.exception.NotFoundException;
 import com.hyeon.interlibraryloan.common.vo.Actor;
 import com.hyeon.interlibraryloan.library.domain.entity.Library;
@@ -57,7 +58,7 @@ public class LoanRequestReturnServiceImpl implements LoanRequestReturnService {
 		Instant now = clock.instant();
 		boolean atLendingLibrary = relation == ActorRelation.LENDING_LIBRARIAN;
 		if (atLendingLibrary && command.inspection() == null) {
-			throw new IllegalArgumentException("제공관에서 반납받을 때는 검수 결과가 있어야 합니다");
+			throw new InvalidInputException("제공관에서 반납받을 때는 검수 결과가 있어야 합니다");
 		}
 
 		loanRequest.checkIn(relation, command.accessoryConfirmed());

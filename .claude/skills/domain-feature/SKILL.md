@@ -96,7 +96,7 @@ com.hyeon.interlibraryloan
 | 상태 전환 | 상태 값을 PATCH로 바꾸지 않고 행위 단위 POST로 노출한다. 예) `POST /api/staff/loan-requests/{id}/ship` |
 | DTO | Java record, Bean Validation으로 입력 검증 |
 | 응답 | 이용자 응답은 내부 상태 대신 이용자 표시 단계를 준다. 제공관 사서에게는 이용자 이름을 마스킹한다. 상세 응답에는 지금 이 행위자가 할 수 있는 행위 목록을 담는다 |
-| 오류 | 규칙에 따라 거절하는 예외는 `common.exception.BusinessException`을 상속하고 `ErrorCode`를 갖는다. `GlobalExceptionHandler`가 `ProblemDetail`로 바꾼다. 없는 대상은 `NotFoundException`을 쓴다. 그 밖의 예외는 프로그램 오류로 보고 500이 된다 |
+| 오류 | 규칙에 따라 거절하는 예외는 `common.exception.BusinessException`을 상속하고 `ErrorCode`를 갖는다. `GlobalExceptionHandler`가 `ProblemDetail`로 바꾼다. 없는 대상은 `NotFoundException`, 상황을 봐야 알 수 있는 입력 누락은 `InvalidInputException`을 쓴다. 그 밖의 예외는 프로그램 오류로 보고 500이 된다 |
 | 행위자 | 컨트롤러는 `@CurrentActor Actor actor` 파라미터로 받는다. Security 전까지는 `X-User-Id` 헤더로 채운다. `@WebMvcTest`에서는 `ActorLookupService`를 `@MockitoBean`으로 둔다 |
 
 ## 테스트 규칙

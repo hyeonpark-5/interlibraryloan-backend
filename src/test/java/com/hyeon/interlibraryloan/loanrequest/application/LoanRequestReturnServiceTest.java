@@ -8,6 +8,7 @@ import com.hyeon.interlibraryloan.book.domain.entity.Item;
 import com.hyeon.interlibraryloan.book.domain.entity.MaterialType;
 import com.hyeon.interlibraryloan.book.domain.fixture.BookFixtures;
 import com.hyeon.interlibraryloan.book.domain.type.ItemStatus;
+import com.hyeon.interlibraryloan.common.exception.InvalidInputException;
 import com.hyeon.interlibraryloan.common.exception.NotFoundException;
 import com.hyeon.interlibraryloan.common.vo.Actor;
 import com.hyeon.interlibraryloan.loanrequest.domain.entity.Loan;
@@ -157,7 +158,7 @@ class LoanRequestReturnServiceTest extends LoanRequestFlowTestSupport {
 		@Test
 		@DisplayName("제공관에서 반납받을 때는 검수 결과가 있어야 한다")
 		void lenderNeedsInspection() {
-			assertThatThrownBy(() -> checkIn(lendingLibrarian)).isInstanceOf(IllegalArgumentException.class);
+			assertThatThrownBy(() -> checkIn(lendingLibrarian)).isInstanceOf(InvalidInputException.class);
 			assertStillOnLoan(4);
 		}
 

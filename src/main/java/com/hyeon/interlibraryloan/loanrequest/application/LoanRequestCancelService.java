@@ -1,5 +1,6 @@
 package com.hyeon.interlibraryloan.loanrequest.application;
 
+import com.hyeon.interlibraryloan.common.exception.InvalidInputException;
 import com.hyeon.interlibraryloan.common.exception.NotFoundException;
 import com.hyeon.interlibraryloan.common.vo.Actor;
 import com.hyeon.interlibraryloan.loanrequest.domain.exception.LoanRequestTransitionException;
@@ -15,7 +16,7 @@ public interface LoanRequestCancelService {
 	 * 발송 불가 확인. 사유를 기록하고 요청을 이용자의 취소를 기다리는 상태로 둔다.
 	 *
 	 * @throws LoanRequestTransitionException 제공관 사서가 아니거나, 발송 전 상태가 아니거나, 제공관 사유가 아닌 경우
-	 * @throws IllegalArgumentException       사유가 요구하는 메모가 없는 경우
+	 * @throws InvalidInputException          사유가 요구하는 메모가 없는 경우
 	 * @throws NotFoundException              요청이 없는 경우
 	 */
 	void markUnfulfillable(MarkUnfulfillableCommand command, Actor actor);
@@ -35,7 +36,7 @@ public interface LoanRequestCancelService {
 	 * 발송 불가 확인 뒤의 취소는 누가 하든 그때 기록한 사유로 처리한다.
 	 *
 	 * @throws LoanRequestTransitionException 이 관계로는 취소할 수 없거나, 취소할 수 없는 상태이거나, 고를 수 없는 사유인 경우
-	 * @throws IllegalArgumentException       사유가 없거나, 사유가 요구하는 메모가 없는 경우
+	 * @throws InvalidInputException          사유가 없거나, 사유가 요구하는 메모가 없는 경우
 	 * @throws NotFoundException              요청이 없는 경우
 	 */
 	void cancel(CancelLoanCommand command, Actor actor);
