@@ -1,11 +1,14 @@
 package com.hyeon.interlibraryloan.domain.loanrequest.service;
 
+import com.hyeon.interlibraryloan.domain.loanrequest.dto.request.StaffLoanRequestSearch;
 import com.hyeon.interlibraryloan.domain.loanrequest.dto.response.PatronLoanRequestDetail;
 import com.hyeon.interlibraryloan.domain.loanrequest.dto.response.PatronLoanRequestSummary;
 import com.hyeon.interlibraryloan.domain.loanrequest.dto.response.StaffLoanRequestDetail;
+import com.hyeon.interlibraryloan.domain.loanrequest.dto.response.StaffLoanRequestSummary;
 import com.hyeon.interlibraryloan.domain.loanrequest.type.PatronRequestScope;
 import com.hyeon.interlibraryloan.global.common.Actor;
 import com.hyeon.interlibraryloan.global.exception.ForbiddenException;
+import com.hyeon.interlibraryloan.global.exception.InvalidInputException;
 import com.hyeon.interlibraryloan.global.exception.NotFoundException;
 import org.springframework.data.domain.Page;
 
@@ -44,4 +47,20 @@ public interface LoanRequestQueryService {
 	 * @throws NotFoundException 요청이 없거나, 참여 도서관의 사서가 아닌 경우
 	 */
 	StaffLoanRequestDetail staffDetail(Long loanRequestId, Actor actor);
+
+	/**
+	 * 사서가 자기 도서관의 요청 목록을 본다. 일감 목록이라 먼저 들어온 것부터 나온다.
+	 * <ul>
+	 *   <li>요청 번호가 있으면 그 번호의 요청 하나만 찾는다. 참여 도서관의 사서면 어느 도서관의 요청이든 찾을 수 있다.
+	 *       요청관도 제공관도 아닌 도서관에서 반납받을 때 이렇게 찾는다. 없으면 빈 목록이다.</li>
+	 *   <li>요청 번호가 없으면 어느 쪽 목록인지에 따라 우리 도서관의 요청을 보여주고, 상태로 거를 수 있다.</li>
+	 *   <li>이용자 이름은 요청관 사서에게만 그대로 보여준다.</li>
+	 * </ul>
+	 *
+	 * @param page 쪽 번호. 0부터 센다
+	 * @param size 한 쪽에 담는 건수
+	 * @throws ForbiddenException    사서가 아닌 경우
+	 * @throws InvalidInputException 요청 번호도, 어느 쪽 목록인지도 없는 경우
+	 */
+	Page<StaffLoanRequestSummary> staffList(StaffLoanRequestSearch search, int page, int size, Actor actor);
 }

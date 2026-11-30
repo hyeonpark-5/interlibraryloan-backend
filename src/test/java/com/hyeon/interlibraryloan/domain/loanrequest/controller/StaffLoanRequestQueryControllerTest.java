@@ -8,16 +8,20 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.hyeon.interlibraryloan.domain.book.type.ItemStatus;
+import com.hyeon.interlibraryloan.domain.loanrequest.dto.request.StaffLoanRequestSearch;
 import com.hyeon.interlibraryloan.domain.loanrequest.dto.response.StaffLoanRequestDetail;
+import com.hyeon.interlibraryloan.domain.loanrequest.dto.response.StaffLoanRequestSummary;
 import com.hyeon.interlibraryloan.domain.loanrequest.service.LoanRequestQueryService;
 import com.hyeon.interlibraryloan.domain.loanrequest.type.ActorRelation;
 import com.hyeon.interlibraryloan.domain.loanrequest.type.LoanRequestAction;
 import com.hyeon.interlibraryloan.domain.loanrequest.type.LoanRequestStatus;
 import com.hyeon.interlibraryloan.domain.loanrequest.type.ShipmentDirection;
+import com.hyeon.interlibraryloan.domain.loanrequest.type.StaffRequestSide;
 import com.hyeon.interlibraryloan.domain.member.service.ActorLookupService;
 import com.hyeon.interlibraryloan.global.common.Actor;
 import com.hyeon.interlibraryloan.global.common.ActorType;
 import com.hyeon.interlibraryloan.global.exception.ErrorCode;
+import com.hyeon.interlibraryloan.global.exception.InvalidInputException;
 import com.hyeon.interlibraryloan.global.exception.NotFoundException;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -25,8 +29,12 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -150,6 +158,75 @@ class StaffLoanRequestQueryControllerTest {
 		mockMvc.perform(get("/api/staff/loan-requests/7"))
 				.andExpect(status().isUnauthorized())
 				.andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+		verifyNoInteractions(loanRequestQueryService);
+	}
+
+	private static StaffLoanRequestSummary summary(long id, LoanRequestStatus status) {
+		return new StaffLoanRequestSummary(id, "LR-20261130-00000" + id, status, "합성 도서 0" + id, "SMP-MB-0" + id,
+				"813.7-합0" + id, "조*호", "제공도서관", "요청도서관", T0, null);
+	}
+
+	@Test
+	@DisplayName("목록은 어느 쪽인지와 상태, 쪽 번호와 쪽 크기를 서비스에 넘기고, 항목과 쪽 정보를 돌려준다")
+	void list() throws Exception {
+		// given
+		given(loanRequestQueryService.staffList(
+				new StaffLoanRequestSearch(StaffRequestSide.LENDING, LoanRequestStatus.REQUESTED, null), 1, 2, LIBRARIAN))
+				.willReturn(new PageImpl<>(List.of(summary(3, LoanRequestStatus.REQUESTED)), PageRequest.of(1, 2), 3));
+
+		// when, then
+		mockMvc.perform(get("/api/staff/loan-requests?side=LENDING&status=REQUESTED&page=1&size=2")
+						.header("X-User-Id", "30"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.items.length()").value(1))
+				.andExpect(jsonPath("$.items[0].loanRequestId").value(3))
+				.andExpect(jsonPath("$.items[0].status").value("REQUESTED"))
+				.andExpect(jsonPath("$.items[0].barcode").value("SMP-MB-03"))
+				.andExpect(jsonPath("$.items[0].callNumber").value("813.7-합03"))
+				.andExpect(jsonPath("$.items[0].patronName").value("조*호"))
+				.andExpect(jsonPath("$.page").value(1))
+				.andExpect(jsonPath("$.size").value(2))
+				.andExpect(jsonPath("$.totalElements").value(3))
+				.andExpect(jsonPath("$.totalPages").value(2))
+				.andExpect(jsonPath("$.hasNext").value(false));
+	}
+
+	@Test
+	@DisplayName("요청 번호로 찾을 때는 번호만 넘기고, 쪽은 첫 쪽 20건이 기본이다")
+	void listByRequestNo() throws Exception {
+		// given
+		given(loanRequestQueryService.staffList(
+				new StaffLoanRequestSearch(null, null, "LR-20261130-000001"), 0, 20, LIBRARIAN))
+				.willReturn(new PageImpl<>(List.of(summary(1, LoanRequestStatus.ON_LOAN)), PageRequest.of(0, 20), 1));
+
+		// when, then
+		mockMvc.perform(get("/api/staff/loan-requests?requestNo=LR-20261130-000001").header("X-User-Id", "30"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.items[0].requestNo").value("LR-20261130-000001"))
+				.andExpect(jsonPath("$.totalElements").value(1));
+	}
+
+	@Test
+	@DisplayName("어느 쪽 목록인지도 요청 번호도 없으면 400으로 응답한다")
+	void listWithoutCondition() throws Exception {
+		// given
+		given(loanRequestQueryService.staffList(any(), any(Integer.class), any(Integer.class), any()))
+				.willThrow(new InvalidInputException("어느 쪽 목록인지(side)나 요청 번호(requestNo) 중 하나는 있어야 합니다"));
+
+		// when, then
+		mockMvc.perform(get("/api/staff/loan-requests").header("X-User-Id", "30"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"side=SENDING", "side=LENDING&status=DONE", "side=LENDING&size=0", "side=LENDING&size=101",
+			"side=LENDING&page=-1"})
+	@DisplayName("없는 쪽 이름이나 상태 이름, 범위를 벗어난 쪽 번호와 쪽 크기는 400으로 응답하고 서비스를 부르지 않는다")
+	void listInvalidParams(String query) throws Exception {
+		mockMvc.perform(get("/api/staff/loan-requests?" + query).header("X-User-Id", "30"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("INVALID_INPUT"));
 		verifyNoInteractions(loanRequestQueryService);
 	}
 }

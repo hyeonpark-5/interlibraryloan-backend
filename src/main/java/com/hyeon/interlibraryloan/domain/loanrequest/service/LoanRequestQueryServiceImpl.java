@@ -3,9 +3,11 @@ package com.hyeon.interlibraryloan.domain.loanrequest.service;
 import com.hyeon.interlibraryloan.domain.book.entity.BibRecord;
 import com.hyeon.interlibraryloan.domain.book.entity.Item;
 import com.hyeon.interlibraryloan.domain.library.entity.Library;
+import com.hyeon.interlibraryloan.domain.loanrequest.dto.request.StaffLoanRequestSearch;
 import com.hyeon.interlibraryloan.domain.loanrequest.dto.response.PatronLoanRequestDetail;
 import com.hyeon.interlibraryloan.domain.loanrequest.dto.response.PatronLoanRequestSummary;
 import com.hyeon.interlibraryloan.domain.loanrequest.dto.response.StaffLoanRequestDetail;
+import com.hyeon.interlibraryloan.domain.loanrequest.dto.response.StaffLoanRequestSummary;
 import com.hyeon.interlibraryloan.domain.loanrequest.dto.response.StageView;
 import com.hyeon.interlibraryloan.domain.loanrequest.entity.Loan;
 import com.hyeon.interlibraryloan.domain.loanrequest.entity.LoanRequest;
@@ -30,6 +32,7 @@ import com.hyeon.interlibraryloan.global.common.Actor;
 import com.hyeon.interlibraryloan.global.common.ActorType;
 import com.hyeon.interlibraryloan.global.exception.ErrorCode;
 import com.hyeon.interlibraryloan.global.exception.ForbiddenException;
+import com.hyeon.interlibraryloan.global.exception.InvalidInputException;
 import com.hyeon.interlibraryloan.global.exception.NotFoundException;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -42,7 +45,9 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -172,6 +177,63 @@ public class LoanRequestQueryServiceImpl implements LoanRequestQueryService {
 						.findFirst().map(LoanRequestQueryServiceImpl::cancellationInfo).orElse(null),
 				historyRepository.findByLoanRequestIdOrderByOccurredAtAscIdAsc(loanRequestId).stream()
 						.map(LoanRequestQueryServiceImpl::historyRow).toList());
+	}
+
+	@Override
+	public Page<StaffLoanRequestSummary> staffList(StaffLoanRequestSearch search, int page, int size, Actor actor) {
+		Objects.requireNonNull(search, "search");
+		Objects.requireNonNull(actor, "actor");
+		if (actor.type() != ActorType.LIBRARIAN) {
+			throw new ForbiddenException("사서만 도서관의 요청 목록을 볼 수 있습니다");
+		}
+		Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.ASC, "id"));
+		Page<LoanRequest> requests = search.hasRequestNo()
+				? findByRequestNo(search.requestNo().strip(), actor, pageable)
+				: findBySide(search, actor.libraryId(), pageable);
+		return requests.map(request -> staffSummary(request, actor));
+	}
+
+	/** 요청 번호로 하나를 찾는다. 참여 도서관의 사서에게만 보여준다 */
+	private Page<LoanRequest> findByRequestNo(String requestNo, Actor actor, Pageable pageable) {
+		List<LoanRequest> found = loanRequestRepository.findWithPartiesByRequestNo(requestNo)
+				.filter(request -> LIBRARIAN_RELATIONS.contains(actorRelationService.relationOf(actor, request)))
+				.map(List::of)
+				.orElse(List.of());
+		return new PageImpl<>(pageable.getPageNumber() == 0 ? found : List.of(), pageable, found.size());
+	}
+
+	private Page<LoanRequest> findBySide(StaffLoanRequestSearch search, Long libraryId, Pageable pageable) {
+		if (search.side() == null) {
+			throw new InvalidInputException("어느 쪽 목록인지(side)나 요청 번호(requestNo) 중 하나는 있어야 합니다");
+		}
+		Set<LoanRequestStatus> statuses = search.status() == null
+				? EnumSet.allOf(LoanRequestStatus.class)
+				: EnumSet.of(search.status());
+		return switch (search.side()) {
+			case LENDING -> loanRequestRepository.findPageByLendingLibraryIdAndStatusIn(libraryId, statuses, pageable);
+			case BORROWING ->
+					loanRequestRepository.findPageByBorrowingLibraryIdAndStatusIn(libraryId, statuses, pageable);
+			// 반납받아 가지고 있는 요청은 모두 반납됨 상태다. 다른 상태로 거르면 나올 것이 없다
+			case RETURNED_HERE -> statuses.contains(LoanRequestStatus.RETURNED)
+					? loanRequestRepository.findPageReturnedAtThirdLibrary(libraryId, pageable)
+					: Page.empty(pageable);
+		};
+	}
+
+	private static StaffLoanRequestSummary staffSummary(LoanRequest request, Actor actor) {
+		Item item = request.getItem();
+		return new StaffLoanRequestSummary(
+				request.getId(),
+				request.getRequestNo(),
+				request.getStatus(),
+				request.getBibRecord().getTitle(),
+				item.getBarcode(),
+				item.getCallNumber(),
+				patronInfo(request, actor).name(),
+				request.getLendingLibrary().getName(),
+				request.getBorrowingLibrary().getName(),
+				request.getCreatedAt(),
+				request.getPickupDueDate());
 	}
 
 	private static NotFoundException notFound(Long loanRequestId) {

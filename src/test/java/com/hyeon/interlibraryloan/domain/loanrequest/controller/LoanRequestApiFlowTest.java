@@ -227,6 +227,16 @@ class LoanRequestApiFlowTest {
 				.andExpect(jsonPath("$.patron.name").value("테스트이용자"))
 				.andExpect(jsonPath("$.patron.cardNumber").value("MA-APIFLOW-1"));
 
+		// 제공관 사서의 보낼 것 목록에 나오고, 요청관 사서는 요청 번호로도 찾을 수 있다
+		mockMvc.perform(get("/api/staff/loan-requests?side=LENDING&status=REQUESTED")
+						.header("X-User-Id", lendingLibrarian))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.items[*].loanRequestId").value(hasItem((int) id)));
+		mockMvc.perform(get("/api/staff/loan-requests?requestNo=LR-20980601-000001")
+						.header("X-User-Id", borrowingLibrarian))
+				.andExpect(jsonPath("$.totalElements").value(1))
+				.andExpect(jsonPath("$.items[0].patronName").value("테스트이용자"));
+
 		// 2. 제공관 사서가 발송한다
 		send(lendingLibrarian, staff(id, "ship"), "{\"trackingNo\": \"T-1\", \"conditionNote\": \"양호\"}")
 				.andExpect(status().isNoContent());

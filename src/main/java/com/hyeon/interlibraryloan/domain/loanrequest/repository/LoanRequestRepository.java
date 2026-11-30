@@ -63,6 +63,77 @@ public interface LoanRequestRepository extends JpaRepository<LoanRequest, Long> 
 	Page<LoanRequest> findPageByPatronIdAndStatusIn(Long patronId, Collection<LoanRequestStatus> statuses,
 			Pageable pageable);
 
+	/** 사서 목록. 우리 도서관이 제공관인 요청 한 쪽. 제공관과 상태 인덱스를 탄다 */
+	@Query(value = """
+			select r from LoanRequest r
+			join fetch r.patron
+			join fetch r.bibRecord
+			join fetch r.item
+			join fetch r.lendingLibrary
+			join fetch r.borrowingLibrary
+			where r.lendingLibrary.id = :libraryId and r.status in :statuses
+			""",
+			countQuery = """
+			select count(r) from LoanRequest r
+			where r.lendingLibrary.id = :libraryId and r.status in :statuses
+			""")
+	Page<LoanRequest> findPageByLendingLibraryIdAndStatusIn(Long libraryId, Collection<LoanRequestStatus> statuses,
+			Pageable pageable);
+
+	/** 사서 목록. 우리 도서관이 요청관인 요청 한 쪽. 요청관과 상태 인덱스를 탄다 */
+	@Query(value = """
+			select r from LoanRequest r
+			join fetch r.patron
+			join fetch r.bibRecord
+			join fetch r.item
+			join fetch r.lendingLibrary
+			join fetch r.borrowingLibrary
+			where r.borrowingLibrary.id = :libraryId and r.status in :statuses
+			""",
+			countQuery = """
+			select count(r) from LoanRequest r
+			where r.borrowingLibrary.id = :libraryId and r.status in :statuses
+			""")
+	Page<LoanRequest> findPageByBorrowingLibraryIdAndStatusIn(Long libraryId, Collection<LoanRequestStatus> statuses,
+			Pageable pageable);
+
+	/**
+	 * 사서 목록. 요청관도 제공관도 아닌 우리 도서관이 반납받아 가지고 있는 요청 한 쪽.
+	 * 반납됨 상태이고 대출 기록의 반납받은 도서관이 우리 도서관인 것이다.
+	 */
+	@Query(value = """
+			select r from LoanRequest r
+			join fetch r.patron
+			join fetch r.bibRecord
+			join fetch r.item
+			join fetch r.lendingLibrary
+			join fetch r.borrowingLibrary
+			where r.status = com.hyeon.interlibraryloan.domain.loanrequest.type.LoanRequestStatus.RETURNED
+			  and r.lendingLibrary.id <> :libraryId
+			  and r.borrowingLibrary.id <> :libraryId
+			  and exists (select 1 from Loan l where l.loanRequestId = r.id and l.returnedLibrary.id = :libraryId)
+			""",
+			countQuery = """
+			select count(r) from LoanRequest r
+			where r.status = com.hyeon.interlibraryloan.domain.loanrequest.type.LoanRequestStatus.RETURNED
+			  and r.lendingLibrary.id <> :libraryId
+			  and r.borrowingLibrary.id <> :libraryId
+			  and exists (select 1 from Loan l where l.loanRequestId = r.id and l.returnedLibrary.id = :libraryId)
+			""")
+	Page<LoanRequest> findPageReturnedAtThirdLibrary(Long libraryId, Pageable pageable);
+
+	/** 사서 목록의 요청 번호 검색. 목록 한 줄에 필요한 연관을 함께 읽는다 */
+	@Query("""
+			select r from LoanRequest r
+			join fetch r.patron
+			join fetch r.bibRecord
+			join fetch r.item
+			join fetch r.lendingLibrary
+			join fetch r.borrowingLibrary
+			where r.requestNo = :requestNo
+			""")
+	Optional<LoanRequest> findWithPartiesByRequestNo(String requestNo);
+
 	/** 이 상태들 중 하나인 이용자의 요청 수. 진행 중 한도에 쓴다 */
 	long countByPatronIdAndStatusIn(Long patronId, Collection<LoanRequestStatus> statuses);
 
