@@ -9,44 +9,50 @@ description: 이 프로젝트(상호대차, Spring Boot 4 + JPA)에 도메인 �
 
 ## 패키지 구조
 
+맨 위는 `domain`, `global`, `seed` 셋이다. 바깥 시스템을 부르는 코드가 생기면 `infrastructure`를 더한다.
+
 ```
 com.hyeon.interlibraryloan
-├── common          entity(공통 생성/수정 시각), config(Clock 등), type(ActorType), vo(Actor), exception(오류 코드, 규칙 예외의 부모), web(오류 응답 처리, @CurrentActor)
-├── library         도서관, 정책, 중단 기간, 자치구
-├── book            서지, 소장 자료
-├── member          계정, 직원, 이용자
-├── loanrequest     상호대차 요청, 이력, 취소, 배송, 대출
-├── family          가족 그룹, 구성원, 초대
-├── notification    알림
-└── seed            합성 데이터. config(설정), generator(순수 생성 규칙), application(DB에 넣기, seed 프로필 실행)
+├── domain                  기능(도메인)별 폴더
+│   ├── library             도서관, 정책, 휴관 규칙, 자치구
+│   ├── book                서지, 소장 자료
+│   ├── member              계정, 직원, 이용자
+│   ├── loanrequest         상호대차 요청, 이력, 취소, 배송, 대출
+│   ├── family              가족 그룹, 구성원, 초대 (이후)
+│   └── notification        알림 (이후)
+├── global                  모든 기능이 함께 쓰는 것
+│   ├── config              Clock, JPA Auditing, 임시 행위자 확인, Swagger 설정
+│   ├── exception           ErrorCode, BusinessException과 공통 예외, GlobalExceptionHandler
+│   └── common              BaseTimeEntity, Actor, ActorType, @CurrentActor, PageResponse
+└── seed                    합성 데이터. config(설정), generator(순수 생성 규칙), service(DB에 넣기, seed 프로필 실행)
 ```
 
 합성 데이터는 `seed` 프로필로만 넣는다. 테스트는 합성 데이터에 기대지 않고 픽스처로 필요한 만큼만 만든다.
 
-기능 패키지 안은 세 층으로 나눈다.
+기능 폴더(`domain/{기능}`) 안은 종류별 폴더로 나눈다. 새 클래스는 반드시 이 중 하나에 넣는다. 폴더 이름은 소문자로 쓴다.
 
-| 층 | 담는 것 | 의존 |
+| 폴더 | 담는 것 | 예시 |
 |---|---|---|
-| `domain` | 엔티티, 리포지토리 인터페이스, 순수 규칙, 도메인 예외 | 다른 층에 의존하지 않음 |
-| `application` | 서비스 인터페이스와 구현(`Impl`), 명령/조회 객체, 트랜잭션 | domain |
-| `api` | 컨트롤러, 요청/응답 DTO | application |
+| `controller` | 컨트롤러 | `domain.loanrequest.controller.StaffLoanRequestController` |
+| `dto/request` | 컨트롤러가 받는 입력 | `domain.loanrequest.dto.request.ShipLoanRequest` |
+| `dto/response` | 응답. 조회 서비스가 만드는 조회 결과도 여기에 둔다 | `domain.loanrequest.dto.response.StaffLoanRequestDetail` |
+| `service` | 서비스 인터페이스와 구현(`Impl`), 서비스가 아닌 보조 컴포넌트 | `domain.loanrequest.service.LoanRequestService` |
+| `service/command` | 서비스에 넘기는 명령 record | `domain.loanrequest.service.command.ShipLoanCommand` |
+| `entity` | JPA 엔티티 | `domain.book.entity.Item` |
+| `repository` | Spring Data 리포지토리 | `domain.book.repository.ItemRepository` |
+| `exception` | 그 기능의 예외 | `domain.book.exception.ItemTransitionException` |
+| `type` | enum. `enum`은 자바 예약어라 패키지 이름으로 못 쓴다 | `domain.loanrequest.type.LoanRequestStatus` |
+| `vo` | 값 객체(record) | `domain.book.vo.Isbn` |
+| `policy` | Spring과 엔티티에 의존하지 않는 순수 규칙, 전환표 | `domain.loanrequest.policy.LoanRequestStateMachine` |
 
-`domain` 안은 종류별 하위 패키지로 나눈다. 새 클래스는 반드시 이 중 하나에 넣는다.
+테스트도 같은 패키지에 둔다. 테스트 픽스처는 `domain.{기능}.fixture`에 둔다. 예) `domain.book.fixture.BookFixtures`
 
-| 하위 패키지 | 담는 것 | 예시 |
-|---|---|---|
-| `entity` | JPA 엔티티 | `book.domain.entity.Item` |
-| `repository` | Spring Data 리포지토리 | `book.domain.repository.ItemRepository` |
-| `type` | enum. `enum`은 자바 예약어라 패키지 이름으로 못 쓴다 | `loanrequest.domain.type.LoanRequestStatus` |
-| `vo` | 값 객체(record) | `book.domain.vo.Isbn` |
-| `exception` | 도메인 예외 | `book.domain.exception.ItemTransitionException` |
-| `policy` | Spring과 엔티티에 의존하지 않는 순수 규칙, 전환표 | `loanrequest.domain.policy.LoanRequestStateMachine` |
+코드 테이블은 그 코드를 쓰는 기능 폴더에 둔다. 자치구는 `library`, 자료 유형은 `book`, 취소 사유는 `loanrequest`에 있다.
 
-테스트도 같은 패키지에 둔다. 테스트 픽스처는 `{기능}.domain.fixture`에 둔다. 예) `book.domain.fixture.BookFixtures`
+의존은 `controller → service → entity, repository, policy` 한 방향이다. 서비스는 웹에 의존하지 않는다.
+다른 기능의 데이터가 필요하면 그 기능의 서비스나 엔티티, 값 객체를 쓰고, 기능 간 순환 의존을 만들지 않는다.
 
-코드 테이블은 그 코드를 쓰는 기능 패키지에 둔다. 자치구는 `library`, 자료 유형은 `book`, 취소 사유는 `loanrequest`에 있다.
-
-의존은 `api → application → domain` 한 방향이다. 다른 기능의 데이터가 필요하면 그 기능의 application 서비스나 domain 타입을 쓰고, 기능 간 순환 의존을 만들지 않는다.
+새 폴더 이름이나 구조를 들일 때는 먼저 사용자에게 보여주고 정한다.
 
 ## 작업 순서
 
@@ -85,9 +91,9 @@ com.hyeon.interlibraryloan
 - 구현 클래스에 `@Transactional(readOnly = true)`, 쓰기 메서드에만 `@Transactional`.
 - 입력은 명령 record와 **행위자(Actor)**를 받는다. Security 도입 전에도 행위자를 파라미터로 받아야 권한 검사를 나중에 덧붙이지 않아도 된다.
 - 현재 시각과 날짜는 주입받은 `Clock`으로 구한다. 기한 계산을 테스트에서 고정된 시각으로 검증하기 위해서다.
-- 분기가 많은 계산과 규칙은 도메인으로 내려서 단위 테스트한다. 서비스는 조회, 조율, 저장만 한다.
+- 분기가 많은 계산과 규칙은 엔티티나 `policy`로 내려서 단위 테스트한다. 서비스는 조회, 조율, 저장만 한다.
 - 엔티티를 컨트롤러로 넘기지 않는다. 응답용 객체로 바꿔서 반환한다.
-- 조회는 `application.query` 하위 패키지에 둔다. 조회 서비스가 결과 record를 트랜잭션 안에서 만들어 돌려주고, 컨트롤러는 그 record를 그대로 응답한다. 연관은 fetch join으로 함께 읽고, 목록에 딸린 기록은 그 쪽의 id로 한 번에 읽어 쿼리 수를 고정한다. 목록 응답은 `common.web.PageResponse`로 감싼다.
+- 조회 서비스도 `service`에 둔다(`XxxQueryService`와 `Impl`). 결과 record는 `dto/response`에 두고, 조회 서비스가 트랜잭션 안에서 만들어 돌려주고, 컨트롤러는 그 record를 그대로 응답한다. 연관은 fetch join으로 함께 읽고, 목록에 딸린 기록은 그 쪽의 id로 한 번에 읽어 쿼리 수를 고정한다. 목록 응답은 `global.common.PageResponse`로 감싼다.
 
 ## API 규칙
 
@@ -97,7 +103,7 @@ com.hyeon.interlibraryloan
 | 상태 전환 | 상태 값을 PATCH로 바꾸지 않고 행위 단위 POST로 노출한다. 예) `POST /api/staff/loan-requests/{id}/ship` |
 | DTO | Java record, Bean Validation으로 입력 검증 |
 | 응답 | 이용자 응답은 내부 상태 대신 이용자 표시 단계를 준다. 제공관 사서에게는 이용자 이름을 마스킹한다. 상세 응답에는 지금 이 행위자가 할 수 있는 행위 목록을 담는다 |
-| 오류 | 규칙에 따라 거절하는 예외는 `common.exception.BusinessException`을 상속하고 `ErrorCode`를 갖는다. `GlobalExceptionHandler`가 `ProblemDetail`로 바꾼다. 없는 대상은 `NotFoundException`, 상황을 봐야 알 수 있는 입력 누락은 `InvalidInputException`을 쓴다. 그 밖의 예외는 프로그램 오류로 보고 500이 된다 |
+| 오류 | 규칙에 따라 거절하는 예외는 `global.exception.BusinessException`을 상속하고 `ErrorCode`를 갖는다. `GlobalExceptionHandler`가 `ProblemDetail`로 바꾼다. 없는 대상은 `NotFoundException`, 상황을 봐야 알 수 있는 입력 누락은 `InvalidInputException`을 쓴다. 그 밖의 예외는 프로그램 오류로 보고 500이 된다 |
 | 행위자 | 컨트롤러는 `@CurrentActor Actor actor` 파라미터로 받는다. Security 전까지는 `X-User-Id` 헤더로 채운다. `@WebMvcTest`에서는 `ActorLookupService`를 `@MockitoBean`으로 둔다 |
 
 ## 테스트 규칙

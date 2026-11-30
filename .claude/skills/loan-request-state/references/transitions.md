@@ -6,12 +6,12 @@
 
 | 내용 | 코드 |
 |---|---|
-| 요청 전환표 (2절) | `loanrequest.domain.policy.LoanRequestStateMachine` |
-| 관계 (1절) | `loanrequest.domain.type.ActorRelation` (값), `loanrequest.domain.policy.ActorRelationResolver` (가르는 규칙), `loanrequest.application.ActorRelationService` (DB에서 사실을 읽어 넘김) |
-| 자료 전환표 (3절) | `book.domain.policy.ItemStatusTransitions`, 사건 이름은 `book.domain.type.ItemEvent` |
-| 취소 사유 (4절) | `loanrequest.domain.type.CancelReasonCode` (동작), cancel_reason 테이블 (표시 문구) |
-| 진행 중 기준 (5절) | `loanrequest.domain.type.LoanRequestStatus`의 `isPatronActive()`, `isItemActive()` |
-| 이용자 표시 단계 (6절) | `loanrequest.domain.type.PatronStage` |
+| 요청 전환표 (2절) | `domain.loanrequest.policy.LoanRequestStateMachine` |
+| 관계 (1절) | `domain.loanrequest.type.ActorRelation` (값), `domain.loanrequest.policy.ActorRelationResolver` (가르는 규칙), `domain.loanrequest.service.ActorRelationService` (DB에서 사실을 읽어 넘김) |
+| 자료 전환표 (3절) | `domain.book.policy.ItemStatusTransitions`, 사건 이름은 `domain.book.type.ItemEvent` |
+| 취소 사유 (4절) | `domain.loanrequest.type.CancelReasonCode` (동작), cancel_reason 테이블 (표시 문구) |
+| 진행 중 기준 (5절) | `domain.loanrequest.type.LoanRequestStatus`의 `isPatronActive()`, `isItemActive()` |
+| 이용자 표시 단계 (6절) | `domain.loanrequest.type.PatronStage` |
 
 신청은 `request()`, 발송 불가 확인은 `markUnfulfillable()`, 취소는 `cancel()`, 대출은 `checkOut()`, 반납은 `checkIn()` 전용 메서드를 쓰고, 나머지 행동은 `transit()`을 쓴다.
 

@@ -1,6 +1,6 @@
 package com.hyeon.interlibraryloan.seed.generator;
 
-import com.hyeon.interlibraryloan.member.domain.type.PatronStatus;
+import com.hyeon.interlibraryloan.domain.member.type.PatronStatus;
 import java.time.LocalDate;
 
 /**

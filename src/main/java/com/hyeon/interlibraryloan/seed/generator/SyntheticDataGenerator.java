@@ -1,7 +1,7 @@
 package com.hyeon.interlibraryloan.seed.generator;
 
-import com.hyeon.interlibraryloan.member.domain.type.PatronStatus;
-import com.hyeon.interlibraryloan.member.domain.type.UserRole;
+import com.hyeon.interlibraryloan.domain.member.type.PatronStatus;
+import com.hyeon.interlibraryloan.domain.member.type.UserRole;
 import com.hyeon.interlibraryloan.seed.config.SeedProperties;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;

@@ -3,7 +3,7 @@ package com.hyeon.interlibraryloan.seed.generator;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.hyeon.interlibraryloan.book.domain.vo.Isbn;
+import com.hyeon.interlibraryloan.domain.book.vo.Isbn;
 import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;

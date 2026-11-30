@@ -1,6 +1,6 @@
 package com.hyeon.interlibraryloan.seed.generator;
 
-import com.hyeon.interlibraryloan.book.domain.vo.Isbn;
+import com.hyeon.interlibraryloan.domain.book.vo.Isbn;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;

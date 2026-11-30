@@ -1,6 +1,6 @@
 package com.hyeon.interlibraryloan.seed.generator;
 
-import com.hyeon.interlibraryloan.member.domain.type.UserRole;
+import com.hyeon.interlibraryloan.domain.member.type.UserRole;
 
 /**
  * 만들 직원 한 명.

@@ -2,14 +2,14 @@ package com.hyeon.interlibraryloan;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.hyeon.interlibraryloan.book.domain.type.ItemStatus;
-import com.hyeon.interlibraryloan.common.type.ActorType;
-import com.hyeon.interlibraryloan.loanrequest.domain.type.CancelReasonCode;
-import com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestAction;
-import com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestStatus;
-import com.hyeon.interlibraryloan.loanrequest.domain.type.ShipmentDirection;
-import com.hyeon.interlibraryloan.member.domain.type.PatronStatus;
-import com.hyeon.interlibraryloan.member.domain.type.UserRole;
+import com.hyeon.interlibraryloan.domain.book.type.ItemStatus;
+import com.hyeon.interlibraryloan.domain.loanrequest.type.CancelReasonCode;
+import com.hyeon.interlibraryloan.domain.loanrequest.type.LoanRequestAction;
+import com.hyeon.interlibraryloan.domain.loanrequest.type.LoanRequestStatus;
+import com.hyeon.interlibraryloan.domain.loanrequest.type.ShipmentDirection;
+import com.hyeon.interlibraryloan.domain.member.type.PatronStatus;
+import com.hyeon.interlibraryloan.domain.member.type.UserRole;
+import com.hyeon.interlibraryloan.global.common.ActorType;
 import java.time.DayOfWeek;
 import java.util.Arrays;
 import java.util.HashMap;

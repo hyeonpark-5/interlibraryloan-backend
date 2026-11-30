@@ -2,8 +2,8 @@ package com.hyeon.interlibraryloan.seed.generator;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.hyeon.interlibraryloan.member.domain.type.PatronStatus;
-import com.hyeon.interlibraryloan.member.domain.type.UserRole;
+import com.hyeon.interlibraryloan.domain.member.type.PatronStatus;
+import com.hyeon.interlibraryloan.domain.member.type.UserRole;
 import com.hyeon.interlibraryloan.seed.config.SeedProperties;
 import java.time.LocalDate;
 import java.util.ArrayList;

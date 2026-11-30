@@ -21,13 +21,13 @@ description: 상호대차 요청(loan_request)이나 소장 자료(item)의 상�
 
 | 요소 | 위치 |
 |---|---|
-| 상태, 행동, 관계, 취소 사유, 이용자 표시 단계 enum | `loanrequest.domain.type` |
-| 요청 전환표 `LoanRequestStateMachine` | `loanrequest.domain.policy` |
-| 거부 예외 `LoanRequestTransitionException` | `loanrequest.domain.exception` |
-| 요청 엔티티 `LoanRequest`와 행위 메서드 (6단계에서 추가) | `loanrequest.domain.entity` |
-| 관계 계산, 트랜잭션, 자료 상태 변경 조율 (6단계에서 추가) | `loanrequest.application` |
-| 소장 자료 `Item`과 행위 메서드 | `book.domain.entity` |
-| 자료 전환표 `ItemStatusTransitions` | `book.domain.policy` |
+| 상태, 행동, 관계, 취소 사유, 이용자 표시 단계 enum | `domain.loanrequest.type` |
+| 요청 전환표 `LoanRequestStateMachine` | `domain.loanrequest.policy` |
+| 거부 예외 `LoanRequestTransitionException` | `domain.loanrequest.exception` |
+| 요청 엔티티 `LoanRequest`와 행위 메서드 (6단계에서 추가) | `domain.loanrequest.entity` |
+| 관계 계산, 트랜잭션, 자료 상태 변경 조율 | `domain.loanrequest.service` |
+| 소장 자료 `Item`과 행위 메서드 | `domain.book.entity` |
+| 자료 전환표 `ItemStatusTransitions` | `domain.book.policy` |
 
 ## 전환을 추가하거나 바꾸는 절차
 
