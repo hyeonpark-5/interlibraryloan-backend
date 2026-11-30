@@ -7,7 +7,7 @@
 | 내용 | 코드 |
 |---|---|
 | 요청 전환표 (2절) | `loanrequest.domain.policy.LoanRequestStateMachine` |
-| 관계 (1절) | `loanrequest.domain.type.ActorRelation` |
+| 관계 (1절) | `loanrequest.domain.type.ActorRelation` (값), `loanrequest.domain.policy.ActorRelationResolver` (가르는 규칙), `loanrequest.application.ActorRelationService` (DB에서 사실을 읽어 넘김) |
 | 자료 전환표 (3절) | `book.domain.policy.ItemStatusTransitions`, 사건 이름은 `book.domain.type.ItemEvent` |
 | 취소 사유 (4절) | `loanrequest.domain.type.CancelReasonCode` (동작), cancel_reason 테이블 (표시 문구) |
 | 진행 중 기준 (5절) | `loanrequest.domain.type.LoanRequestStatus`의 `isPatronActive()`, `isItemActive()` |
@@ -29,6 +29,8 @@
 | NONE | 위 어디에도 해당하지 않음. 미참여 도서관 직원, 시스템 관리자, 관계없는 이용자 |
 
 시스템 관리자는 어떤 전환도 할 수 없다 (BR-19). 관계는 한 요청에서 한 사람당 하나다.
+
+요청관과 제공관 사서는 소속 도서관이 상호대차 참여를 멈춘 뒤에도 그 관계를 유지한다. 진행 중인 요청을 마무리해야 하기 때문이다. 참여 여부는 OTHER_LIBRARIAN과 NONE을 가를 때만 본다. FAMILY는 가족 단계 전까지 아무도 해당하지 않는다.
 
 ## 2. 요청 상태 전환
 
