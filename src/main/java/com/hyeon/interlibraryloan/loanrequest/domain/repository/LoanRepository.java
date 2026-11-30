@@ -2,6 +2,7 @@ package com.hyeon.interlibraryloan.loanrequest.domain.repository;
 
 import com.hyeon.interlibraryloan.loanrequest.domain.entity.Loan;
 import java.time.LocalDate;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
@@ -22,4 +23,8 @@ public interface LoanRepository extends JpaRepository<Loan, Long> {
 			  and l.dueDate < :today
 			""")
 	boolean existsOverdueAtLendingLibrary(Long patronId, Long lendingLibraryId, LocalDate today);
+
+	/** 조회용. 대출 기록을 반납받은 도서관과 함께 읽는다. 아직 반납하지 않았으면 도서관은 없다 */
+	@Query("select l from Loan l left join fetch l.returnedLibrary where l.loanRequestId = :loanRequestId")
+	Optional<Loan> findWithReturnedLibraryById(Long loanRequestId);
 }

@@ -36,6 +36,18 @@ public interface LoanRequestRepository extends JpaRepository<LoanRequest, Long> 
 			""")
 	Optional<LoanRequest> findWithBookAndLibrariesById(Long id);
 
+	/** 조회용. 사서 상세에 필요한 이용자, 서지, 자료, 제공관, 요청관을 한 쿼리로 함께 읽는다 */
+	@Query("""
+			select r from LoanRequest r
+			join fetch r.patron
+			join fetch r.bibRecord
+			join fetch r.item
+			join fetch r.lendingLibrary
+			join fetch r.borrowingLibrary
+			where r.id = :id
+			""")
+	Optional<LoanRequest> findWithPartiesById(Long id);
+
 	/**
 	 * 이용자의 요청 목록 한 쪽. 서지, 제공관, 요청관을 함께 읽는다.
 	 * 모두 요청 하나에 하나씩 붙는 연관이라 함께 읽어도 행이 늘지 않아서 쪽 나누기와 같이 쓸 수 있다.

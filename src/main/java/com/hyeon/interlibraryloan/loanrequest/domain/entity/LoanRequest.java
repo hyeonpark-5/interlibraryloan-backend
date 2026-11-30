@@ -159,11 +159,17 @@ public class LoanRequest extends BaseTimeEntity {
 	public void expirePickup(ActorRelation relation, LocalDate today) {
 		Objects.requireNonNull(today, "today");
 		LoanRequestStatus next = LoanRequestStateMachine.transit(status, LoanRequestAction.EXPIRE_PICKUP, relation);
-		if (!today.isAfter(pickupDueDate)) {
+		if (!isPickupDeadlinePassed(today)) {
 			throw new LoanRequestTransitionException(Rejection.PICKUP_DEADLINE_NOT_PASSED,
 					"수령 기한(" + pickupDueDate + ")이 지나야 미수령으로 처리할 수 있습니다");
 		}
 		this.status = next;
+	}
+
+	/** 수령 기한이 지났는가. 수령 기한 당일까지는 지나지 않은 것이다. 아직 도착하지 않았으면 기한이 없다 */
+	public boolean isPickupDeadlinePassed(LocalDate today) {
+		Objects.requireNonNull(today, "today");
+		return pickupDueDate != null && today.isAfter(pickupDueDate);
 	}
 
 	/**

@@ -28,4 +28,16 @@ public interface LoanRequestQueryService {
 	 * @throws ForbiddenException 이용자가 아닌 경우
 	 */
 	Page<PatronLoanRequestSummary> patronList(PatronRequestScope scope, int page, int size, Actor actor);
+
+	/**
+	 * 사서가 요청 한 건을 본다. 요청관, 제공관뿐 아니라 그 밖의 참여 도서관 사서도 볼 수 있다.
+	 * 반납은 참여 도서관 어디서나 받기 때문이다.
+	 * <ul>
+	 *   <li>지금 그 사서가 할 수 있는 행동 목록을 담는다. 미수령 처리는 수령 기한이 지났을 때만 넣는다.</li>
+	 *   <li>이용자 이름과 회원번호는 요청관 사서에게만 그대로 보여준다. 그 밖의 사서에게는 이름을 가리고 회원번호를 뺀다.</li>
+	 * </ul>
+	 *
+	 * @throws NotFoundException 요청이 없거나, 참여 도서관의 사서가 아닌 경우
+	 */
+	StaffLoanRequestDetail staffDetail(Long loanRequestId, Actor actor);
 }

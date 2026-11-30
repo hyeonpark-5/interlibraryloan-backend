@@ -178,6 +178,11 @@ class LoanRequestApiFlowTest {
 		return mockMvc.perform(get("/api/patron/loan-requests/" + requestId).header("X-User-Id", requester));
 	}
 
+	/** 사서가 요청 상세를 조회한다 */
+	private ResultActions staffDetail(long requestId, long librarian) throws Exception {
+		return mockMvc.perform(get("/api/staff/loan-requests/" + requestId).header("X-User-Id", librarian));
+	}
+
 	/** 사서 행동 주소 */
 	private static String staff(long requestId, String action) {
 		return "/api/staff/loan-requests/" + requestId + "/" + action;
@@ -211,6 +216,16 @@ class LoanRequestApiFlowTest {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.stage.code").value("PREPARING_SHIPMENT"))
 				.andExpect(jsonPath("$.cancellable").value(true));
+		// 제공관 사서에게는 발송 버튼이 보이고 이용자 이름이 가려진다. 요청관 사서는 이름을 그대로 본다
+		staffDetail(id, lendingLibrarian)
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.relation").value("LENDING_LIBRARIAN"))
+				.andExpect(jsonPath("$.availableActions").value(hasItem("SHIP")))
+				.andExpect(jsonPath("$.patron.name").value("테****자"));
+		staffDetail(id, borrowingLibrarian)
+				.andExpect(jsonPath("$.relation").value("BORROWING_LIBRARIAN"))
+				.andExpect(jsonPath("$.patron.name").value("테스트이용자"))
+				.andExpect(jsonPath("$.patron.cardNumber").value("MA-APIFLOW-1"));
 
 		// 2. 제공관 사서가 발송한다
 		send(lendingLibrarian, staff(id, "ship"), "{\"trackingNo\": \"T-1\", \"conditionNote\": \"양호\"}")
@@ -255,6 +270,14 @@ class LoanRequestApiFlowTest {
 				.andExpect(jsonPath("$.items[0].loanRequestId").value(id));
 		mockMvc.perform(get("/api/patron/loan-requests/" + id).header("X-User-Id", otherPatron))
 				.andExpect(status().isNotFound());
+
+		// 사서 상세에는 끝난 요청의 이력 일곱 줄과 배송 두 건이 나오고, 더 할 수 있는 행동은 없다
+		staffDetail(id, lendingLibrarian)
+				.andExpect(jsonPath("$.status").value("COMPLETED"))
+				.andExpect(jsonPath("$.availableActions").isEmpty())
+				.andExpect(jsonPath("$.history.length()").value(7))
+				.andExpect(jsonPath("$.shipments.length()").value(2));
+		staffDetail(id, requester).andExpect(status().isNotFound());
 
 		// 이력이 행동마다 한 줄씩, 배송이 발송과 회송 한 건씩 남고 둘 다 도착 처리됐다
 		assertThat(historyActions(id)).containsExactly(

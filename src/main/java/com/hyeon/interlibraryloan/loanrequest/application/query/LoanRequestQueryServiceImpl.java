@@ -1,28 +1,39 @@
 package com.hyeon.interlibraryloan.loanrequest.application.query;
 
 import com.hyeon.interlibraryloan.book.domain.entity.BibRecord;
+import com.hyeon.interlibraryloan.book.domain.entity.Item;
 import com.hyeon.interlibraryloan.common.exception.ErrorCode;
 import com.hyeon.interlibraryloan.common.exception.ForbiddenException;
 import com.hyeon.interlibraryloan.common.exception.NotFoundException;
 import com.hyeon.interlibraryloan.common.type.ActorType;
 import com.hyeon.interlibraryloan.common.vo.Actor;
+import com.hyeon.interlibraryloan.library.domain.entity.Library;
 import com.hyeon.interlibraryloan.loanrequest.application.ActorRelationService;
 import com.hyeon.interlibraryloan.loanrequest.domain.entity.Loan;
 import com.hyeon.interlibraryloan.loanrequest.domain.entity.LoanRequest;
 import com.hyeon.interlibraryloan.loanrequest.domain.entity.LoanRequestCancellation;
+import com.hyeon.interlibraryloan.loanrequest.domain.entity.LoanRequestHistory;
+import com.hyeon.interlibraryloan.loanrequest.domain.entity.Shipment;
 import com.hyeon.interlibraryloan.loanrequest.domain.policy.LoanRequestStateMachine;
 import com.hyeon.interlibraryloan.loanrequest.domain.repository.LoanRepository;
 import com.hyeon.interlibraryloan.loanrequest.domain.repository.LoanRequestCancellationRepository;
+import com.hyeon.interlibraryloan.loanrequest.domain.repository.LoanRequestHistoryRepository;
 import com.hyeon.interlibraryloan.loanrequest.domain.repository.LoanRequestRepository;
+import com.hyeon.interlibraryloan.loanrequest.domain.repository.ShipmentRepository;
 import com.hyeon.interlibraryloan.loanrequest.domain.type.ActorRelation;
 import com.hyeon.interlibraryloan.loanrequest.domain.type.CancelReasonCode;
 import com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestAction;
 import com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestStatus;
 import com.hyeon.interlibraryloan.loanrequest.domain.type.PatronStage;
+import com.hyeon.interlibraryloan.member.domain.entity.Patron;
+import com.hyeon.interlibraryloan.member.domain.policy.PatronNameMask;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -50,10 +61,17 @@ public class LoanRequestQueryServiceImpl implements LoanRequestQueryService {
 	/** 제공 도서관이 보낼 수 없다고 확인했지만 아직 취소되지 않은 요청의 안내 문구 */
 	static final String CANCEL_REQUIRED_NOTICE = "제공 도서관에서 자료를 보낼 수 없다고 확인했습니다. 신청을 취소해 주세요";
 
+	/** 사서로서 요청을 볼 수 있는 관계. 참여 도서관의 사서면 모두 해당한다 */
+	private static final Set<ActorRelation> LIBRARIAN_RELATIONS = EnumSet.of(ActorRelation.BORROWING_LIBRARIAN,
+			ActorRelation.LENDING_LIBRARIAN, ActorRelation.RETURN_LIBRARIAN, ActorRelation.OTHER_LIBRARIAN);
+
 	private final LoanRequestRepository loanRequestRepository;
 	private final LoanRepository loanRepository;
 	private final LoanRequestCancellationRepository cancellationRepository;
+	private final ShipmentRepository shipmentRepository;
+	private final LoanRequestHistoryRepository historyRepository;
 	private final ActorRelationService actorRelationService;
+	private final Clock clock;
 
 	@Override
 	public PatronLoanRequestDetail patronDetail(Long loanRequestId, Actor actor) {
@@ -61,8 +79,7 @@ public class LoanRequestQueryServiceImpl implements LoanRequestQueryService {
 		Objects.requireNonNull(actor, "actor");
 		LoanRequest request = loanRequestRepository.findWithBookAndLibrariesById(loanRequestId)
 				.filter(found -> isRequesterSide(actor, found))
-				.orElseThrow(() -> new NotFoundException(ErrorCode.LOAN_REQUEST_NOT_FOUND,
-						"요청이 없습니다: " + loanRequestId));
+				.orElseThrow(() -> notFound(loanRequestId));
 		ActorRelation relation = actorRelationService.relationOf(actor, request);
 		LoanRequestCancellation cancellation = cancellationRepository
 				.findWithReasonByLoanRequestIdIn(List.of(loanRequestId)).stream().findFirst().orElse(null);
@@ -112,6 +129,97 @@ public class LoanRequestQueryServiceImpl implements LoanRequestQueryService {
 				request.getCreatedAt(),
 				pickupDueDateOf(request),
 				dueDateOf(request, loans.get(request.getId()))));
+	}
+
+	@Override
+	public StaffLoanRequestDetail staffDetail(Long loanRequestId, Actor actor) {
+		Objects.requireNonNull(loanRequestId, "loanRequestId");
+		Objects.requireNonNull(actor, "actor");
+		LoanRequest request = loanRequestRepository.findWithPartiesById(loanRequestId)
+				.orElseThrow(() -> notFound(loanRequestId));
+		ActorRelation relation = actorRelationService.relationOf(actor, request);
+		if (!LIBRARIAN_RELATIONS.contains(relation)) {
+			throw notFound(loanRequestId);
+		}
+		LocalDate today = LocalDate.now(clock);
+		Item item = request.getItem();
+		BibRecord bib = request.getBibRecord();
+
+		return new StaffLoanRequestDetail(
+				request.getId(),
+				request.getRequestNo(),
+				request.getStatus(),
+				relation,
+				availableActions(request, relation, today),
+				patronInfo(request, actor),
+				new StaffLoanRequestDetail.Book(bib.getTitle(), bib.getVolume(), bib.getAuthor(),
+						bib.getPublisher(), bib.getPublishedYear(), bib.getIsbn13()),
+				new StaffLoanRequestDetail.ItemInfo(item.getId(), item.getBarcode(), item.getCallNumber(),
+						item.getShelfLocation(), item.getAccessoryNote(), item.getStatus()),
+				libraryInfo(request.getLendingLibrary()),
+				libraryInfo(request.getBorrowingLibrary()),
+				request.getCreatedAt(),
+				request.getPickupDueDate(),
+				loanRepository.findWithReturnedLibraryById(loanRequestId)
+						.map(LoanRequestQueryServiceImpl::loanInfo).orElse(null),
+				shipmentRepository.findWithLibrariesByLoanRequestId(loanRequestId).stream()
+						.map(LoanRequestQueryServiceImpl::shipmentInfo).toList(),
+				cancellationRepository.findWithReasonByLoanRequestIdIn(List.of(loanRequestId)).stream()
+						.findFirst().map(LoanRequestQueryServiceImpl::cancellationInfo).orElse(null),
+				historyRepository.findByLoanRequestIdOrderByOccurredAtAscIdAsc(loanRequestId).stream()
+						.map(LoanRequestQueryServiceImpl::historyRow).toList());
+	}
+
+	private static NotFoundException notFound(Long loanRequestId) {
+		return new NotFoundException(ErrorCode.LOAN_REQUEST_NOT_FOUND, "요청이 없습니다: " + loanRequestId);
+	}
+
+	/**
+	 * 상태머신이 허용하는 행동 중에서 지금 눌러도 되는 것만 남긴다.
+	 * 미수령 처리는 수령 기한이 지나야 할 수 있으므로 그 전에는 뺀다.
+	 */
+	private static List<LoanRequestAction> availableActions(LoanRequest request, ActorRelation relation,
+			LocalDate today) {
+		return LoanRequestStateMachine.availableActions(request.getStatus(), relation).stream()
+				.filter(action -> action != LoanRequestAction.EXPIRE_PICKUP || request.isPickupDeadlinePassed(today))
+				.toList();
+	}
+
+	/**
+	 * 요청관 사서에게만 이름과 회원번호를 그대로 보여준다.
+	 * 관계가 아니라 소속 도서관으로 가린다. 요청관에서 반납받으면 그 사서의 관계가 반납 도서관 사서로 바뀌기 때문이다.
+	 */
+	private static StaffLoanRequestDetail.PatronInfo patronInfo(LoanRequest request, Actor actor) {
+		Patron patron = request.getPatron();
+		boolean borrowingSide = Objects.equals(actor.libraryId(), request.getBorrowingLibrary().getId());
+		return borrowingSide
+				? new StaffLoanRequestDetail.PatronInfo(patron.getName(), patron.getCardNumber(), false)
+				: new StaffLoanRequestDetail.PatronInfo(PatronNameMask.mask(patron.getName()), null, true);
+	}
+
+	private static StaffLoanRequestDetail.LibraryInfo libraryInfo(Library library) {
+		return new StaffLoanRequestDetail.LibraryInfo(library.getId(), library.getCode(), library.getName());
+	}
+
+	private static StaffLoanRequestDetail.LoanInfo loanInfo(Loan loan) {
+		return new StaffLoanRequestDetail.LoanInfo(loan.getCheckedOutAt(), loan.getDueDate(), loan.getReturnedAt(),
+				loan.getReturnedLibrary() == null ? null : loan.getReturnedLibrary().getName());
+	}
+
+	private static StaffLoanRequestDetail.ShipmentInfo shipmentInfo(Shipment shipment) {
+		return new StaffLoanRequestDetail.ShipmentInfo(shipment.getDirection(), shipment.getFromLibrary().getName(),
+				shipment.getToLibrary().getName(), shipment.getTrackingNo(), shipment.getConditionNote(),
+				shipment.getShippedAt(), shipment.getReceivedAt());
+	}
+
+	private static StaffLoanRequestDetail.CancellationInfo cancellationInfo(LoanRequestCancellation cancellation) {
+		return new StaffLoanRequestDetail.CancellationInfo(cancellation.getCancelReason().getCode(),
+				cancellation.getCancelReason().getName(), cancellation.getMemo(), cancellation.getCreatedAt());
+	}
+
+	private static StaffLoanRequestDetail.HistoryRow historyRow(LoanRequestHistory row) {
+		return new StaffLoanRequestDetail.HistoryRow(row.getAction(), row.getFromStatus(), row.getToStatus(),
+				row.getActorType(), row.getNote(), row.getOccurredAt());
 	}
 
 	/** 신청자 본인이나 가족인가. 이용자용 조회는 이 둘에게만 보여준다 */
