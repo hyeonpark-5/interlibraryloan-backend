@@ -23,9 +23,16 @@ public class SeedRunner implements ApplicationRunner {
 	public void run(ApplicationArguments args) {
 		SeedResult result = seeder.seed();
 		if (result.skipped()) {
-			log.info("이미 계정이 있어서 합성 데이터를 넣지 않았습니다. 다시 넣으려면 로컬 DB를 비우세요.");
-			return;
+			log.info("이미 계정이 있어서 직원과 이용자는 넣지 않았습니다. 다시 넣으려면 로컬 DB를 비우세요.");
+		} else {
+			log.info("합성 데이터를 넣었습니다. 직원 {}명, 이용자 {}명", result.staffCount(), result.patronCount());
 		}
-		log.info("합성 데이터를 넣었습니다. 직원 {}명, 이용자 {}명", result.staffCount(), result.patronCount());
+
+		SampleBookSeedResult books = seeder.seedSampleBooks();
+		if (books.skipped()) {
+			log.info("이미 책이 있어서 시험용 책은 넣지 않았습니다.");
+		} else {
+			log.info("시험용 책을 넣었습니다. 서지 {}건, 소장 자료 {}권", books.bibCount(), books.itemCount());
+		}
 	}
 }
