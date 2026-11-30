@@ -4,6 +4,10 @@ import com.hyeon.interlibraryloan.book.domain.entity.BibRecord;
 import com.hyeon.interlibraryloan.book.domain.entity.Item;
 import com.hyeon.interlibraryloan.common.entity.BaseTimeEntity;
 import com.hyeon.interlibraryloan.library.domain.entity.Library;
+import com.hyeon.interlibraryloan.loanrequest.domain.exception.LoanRequestTransitionException;
+import com.hyeon.interlibraryloan.loanrequest.domain.policy.LoanRequestStateMachine;
+import com.hyeon.interlibraryloan.loanrequest.domain.type.ActorRelation;
+import com.hyeon.interlibraryloan.loanrequest.domain.type.CancelReasonCode;
 import com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestStatus;
 import com.hyeon.interlibraryloan.member.domain.entity.Patron;
 import jakarta.persistence.Column;
@@ -28,7 +32,7 @@ import lombok.NoArgsConstructor;
 /**
  * 상호대차 요청. 신청부터 완료 또는 종료까지 이어지는 한 건이다.
  * <p>
- * 상태를 바꾸는 행동(발송, 취소, 도착 등)은 서비스 단계에서 상태머신을 거치는 메서드로 추가한다.
+ * 상태는 상태머신을 거치는 행동 메서드로만 바뀐다. 상태머신이 거부하면 예외가 나고 상태는 그대로다.
  */
 @Getter
 @Entity
@@ -101,5 +105,23 @@ public class LoanRequest extends BaseTimeEntity {
 	 */
 	public static LoanRequest create(String requestNo, Patron patron, Item item) {
 		return new LoanRequest(requestNo, patron, item);
+	}
+
+	/**
+	 * 발송 불가 확인. 제공관 사서가 서가에 없거나 훼손된 것을 확인했다. 요청은 이용자의 취소를 기다린다.
+	 *
+	 * @throws LoanRequestTransitionException 지금 상태나 이 관계, 이 사유로는 할 수 없는 경우. 이때 상태는 바뀌지 않는다
+	 */
+	public void markUnfulfillable(CancelReasonCode reason, ActorRelation relation) {
+		this.status = LoanRequestStateMachine.markUnfulfillable(status, reason, relation);
+	}
+
+	/**
+	 * 취소. 발송 불가 확인 뒤라면 그때 기록한 사유를 넘긴다.
+	 *
+	 * @throws LoanRequestTransitionException 지금 상태나 이 관계, 이 사유로는 할 수 없는 경우. 이때 상태는 바뀌지 않는다
+	 */
+	public void cancel(CancelReasonCode reason, ActorRelation relation) {
+		this.status = LoanRequestStateMachine.cancel(status, reason, relation);
 	}
 }
