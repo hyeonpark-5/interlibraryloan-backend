@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.hyeon.interlibraryloan.book.domain.type.ItemStatus;
+import com.hyeon.interlibraryloan.common.exception.NotFoundException;
 import com.hyeon.interlibraryloan.common.type.ActorType;
 import com.hyeon.interlibraryloan.common.vo.Actor;
 import com.hyeon.interlibraryloan.library.domain.entity.PublicHoliday;
@@ -17,7 +18,6 @@ import com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestStatus;
 import com.hyeon.interlibraryloan.member.domain.entity.Patron;
 import com.hyeon.interlibraryloan.member.domain.fixture.MemberFixtures;
 import java.time.LocalDate;
-import java.util.NoSuchElementException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -177,14 +177,14 @@ class LoanRequestPickupServiceTest extends LoanRequestFlowTestSupport {
 		@DisplayName("없는 이용자에게는 대출할 수 없다")
 		void unknownReceiver() {
 			assertThatThrownBy(() -> service.checkOut(new CheckOutLoanCommand(requestId, -1L), borrowingLibrarian))
-					.isInstanceOf(NoSuchElementException.class);
+					.isInstanceOf(NotFoundException.class);
 		}
 
 		@Test
 		@DisplayName("없는 요청은 대출할 수 없다")
 		void unknownRequest() {
 			assertThatThrownBy(() -> service.checkOut(new CheckOutLoanCommand(-1L, patron.getId()),
-					borrowingLibrarian)).isInstanceOf(NoSuchElementException.class);
+					borrowingLibrarian)).isInstanceOf(NotFoundException.class);
 		}
 	}
 
@@ -273,7 +273,7 @@ class LoanRequestPickupServiceTest extends LoanRequestFlowTestSupport {
 		@DisplayName("없는 요청은 미수령으로 처리할 수 없다")
 		void unknownRequest() {
 			assertThatThrownBy(() -> service.expirePickup(-1L, Actor.system()))
-					.isInstanceOf(NoSuchElementException.class);
+					.isInstanceOf(NotFoundException.class);
 		}
 	}
 }

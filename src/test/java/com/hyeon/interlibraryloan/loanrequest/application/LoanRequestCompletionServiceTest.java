@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.hyeon.interlibraryloan.book.domain.type.ItemStatus;
+import com.hyeon.interlibraryloan.common.exception.NotFoundException;
 import com.hyeon.interlibraryloan.common.vo.Actor;
 import com.hyeon.interlibraryloan.loanrequest.domain.entity.LoanRequestHistory;
 import com.hyeon.interlibraryloan.loanrequest.domain.entity.Shipment;
@@ -19,7 +20,6 @@ import com.hyeon.interlibraryloan.member.domain.entity.Patron;
 import com.hyeon.interlibraryloan.member.domain.fixture.MemberFixtures;
 import com.hyeon.interlibraryloan.member.domain.type.UserRole;
 import java.time.LocalDate;
-import java.util.NoSuchElementException;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -182,7 +182,7 @@ class LoanRequestCompletionServiceTest extends LoanRequestFlowTestSupport {
 		@DisplayName("없는 요청은 회송할 수 없다")
 		void unknownRequest() {
 			assertThatThrownBy(() -> service.returnShip(new ReturnShipLoanCommand(-1L, null, null),
-					borrowingLibrarian)).isInstanceOf(NoSuchElementException.class);
+					borrowingLibrarian)).isInstanceOf(NotFoundException.class);
 		}
 	}
 
@@ -271,7 +271,7 @@ class LoanRequestCompletionServiceTest extends LoanRequestFlowTestSupport {
 		@DisplayName("없는 요청은 완료할 수 없다")
 		void unknownRequest() {
 			assertThatThrownBy(() -> service.complete(new CompleteLoanCommand(-1L, InspectionResult.NORMAL),
-					lendingLibrarian)).isInstanceOf(NoSuchElementException.class);
+					lendingLibrarian)).isInstanceOf(NotFoundException.class);
 		}
 	}
 

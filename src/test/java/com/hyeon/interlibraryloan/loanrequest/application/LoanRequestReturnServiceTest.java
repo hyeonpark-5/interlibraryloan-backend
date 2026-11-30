@@ -8,6 +8,7 @@ import com.hyeon.interlibraryloan.book.domain.entity.Item;
 import com.hyeon.interlibraryloan.book.domain.entity.MaterialType;
 import com.hyeon.interlibraryloan.book.domain.fixture.BookFixtures;
 import com.hyeon.interlibraryloan.book.domain.type.ItemStatus;
+import com.hyeon.interlibraryloan.common.exception.NotFoundException;
 import com.hyeon.interlibraryloan.common.vo.Actor;
 import com.hyeon.interlibraryloan.loanrequest.domain.entity.Loan;
 import com.hyeon.interlibraryloan.loanrequest.domain.exception.LoanRequestBlockedException;
@@ -19,7 +20,6 @@ import com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestAction;
 import com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestStatus;
 import com.hyeon.interlibraryloan.loanrequest.domain.type.RequestBlockReason;
 import java.time.LocalDate;
-import java.util.NoSuchElementException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -226,7 +226,7 @@ class LoanRequestReturnServiceTest extends LoanRequestFlowTestSupport {
 		@DisplayName("없는 요청은 반납받을 수 없다")
 		void unknownRequest() {
 			assertThatThrownBy(() -> service.checkIn(new CheckInLoanCommand(-1L, false, null), borrowingLibrarian))
-					.isInstanceOf(NoSuchElementException.class);
+					.isInstanceOf(NotFoundException.class);
 		}
 	}
 
@@ -339,7 +339,7 @@ class LoanRequestReturnServiceTest extends LoanRequestFlowTestSupport {
 		@DisplayName("없는 요청은 분실로 처리할 수 없다")
 		void unknownRequest() {
 			assertThatThrownBy(() -> service.reportLost(-1L, null, borrowingLibrarian))
-					.isInstanceOf(NoSuchElementException.class);
+					.isInstanceOf(NotFoundException.class);
 		}
 	}
 }

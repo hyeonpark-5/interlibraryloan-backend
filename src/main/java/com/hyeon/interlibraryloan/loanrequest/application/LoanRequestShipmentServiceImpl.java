@@ -3,6 +3,8 @@ package com.hyeon.interlibraryloan.loanrequest.application;
 import com.hyeon.interlibraryloan.book.domain.entity.Item;
 import com.hyeon.interlibraryloan.book.domain.repository.ItemRepository;
 import com.hyeon.interlibraryloan.book.domain.type.ItemEvent;
+import com.hyeon.interlibraryloan.common.exception.ErrorCode;
+import com.hyeon.interlibraryloan.common.exception.NotFoundException;
 import com.hyeon.interlibraryloan.common.vo.Actor;
 import com.hyeon.interlibraryloan.library.application.LibraryCalendarService;
 import com.hyeon.interlibraryloan.loanrequest.domain.entity.LoanRequest;
@@ -16,7 +18,6 @@ import com.hyeon.interlibraryloan.loanrequest.domain.type.ShipmentDirection;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.NoSuchElementException;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -76,7 +77,8 @@ public class LoanRequestShipmentServiceImpl implements LoanRequestShipmentServic
 
 	private LoanRequest lock(Long loanRequestId) {
 		return loanRequestRepository.findByIdForUpdate(loanRequestId)
-				.orElseThrow(() -> new NoSuchElementException("요청이 없습니다: " + loanRequestId));
+				.orElseThrow(() -> new NotFoundException(ErrorCode.LOAN_REQUEST_NOT_FOUND,
+						"요청이 없습니다: " + loanRequestId));
 	}
 
 	private Item lockItemOf(LoanRequest loanRequest) {

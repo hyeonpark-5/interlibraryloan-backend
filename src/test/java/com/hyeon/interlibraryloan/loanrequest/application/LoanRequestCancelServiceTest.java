@@ -13,6 +13,7 @@ import com.hyeon.interlibraryloan.book.domain.repository.BibRecordRepository;
 import com.hyeon.interlibraryloan.book.domain.repository.ItemRepository;
 import com.hyeon.interlibraryloan.book.domain.repository.MaterialTypeRepository;
 import com.hyeon.interlibraryloan.book.domain.type.ItemStatus;
+import com.hyeon.interlibraryloan.common.exception.NotFoundException;
 import com.hyeon.interlibraryloan.common.type.ActorType;
 import com.hyeon.interlibraryloan.common.vo.Actor;
 import com.hyeon.interlibraryloan.library.domain.entity.Library;
@@ -37,7 +38,6 @@ import com.hyeon.interlibraryloan.member.domain.repository.PatronRepository;
 import com.hyeon.interlibraryloan.member.domain.type.UserRole;
 import jakarta.persistence.EntityManager;
 import java.util.List;
-import java.util.NoSuchElementException;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -302,7 +302,7 @@ class LoanRequestCancelServiceTest {
 		void unknownRequest() {
 			assertThatThrownBy(() -> service.cancel(
 					new CancelLoanCommand(-1L, CancelReasonCode.PATRON_CANCEL, null), requester))
-					.isInstanceOf(NoSuchElementException.class);
+					.isInstanceOf(NotFoundException.class);
 		}
 	}
 
@@ -530,7 +530,7 @@ class LoanRequestCancelServiceTest {
 		@DisplayName("없는 요청은 되돌릴 수 없다")
 		void unknownRequest() {
 			assertThatThrownBy(() -> service.resume(-1L, lendingLibrarian))
-					.isInstanceOf(NoSuchElementException.class);
+					.isInstanceOf(NotFoundException.class);
 		}
 	}
 }

@@ -1,8 +1,8 @@
 package com.hyeon.interlibraryloan.loanrequest.application;
 
+import com.hyeon.interlibraryloan.common.exception.NotFoundException;
 import com.hyeon.interlibraryloan.common.vo.Actor;
 import com.hyeon.interlibraryloan.loanrequest.domain.exception.LoanRequestTransitionException;
-import java.util.NoSuchElementException;
 
 /**
  * 발송 전 흐름. 취소, 발송 불가 확인, 발송 재개.
@@ -16,7 +16,7 @@ public interface LoanRequestCancelService {
 	 *
 	 * @throws LoanRequestTransitionException 제공관 사서가 아니거나, 발송 전 상태가 아니거나, 제공관 사유가 아닌 경우
 	 * @throws IllegalArgumentException       사유가 요구하는 메모가 없는 경우
-	 * @throws NoSuchElementException         요청이 없는 경우
+	 * @throws NotFoundException              요청이 없는 경우
 	 */
 	void markUnfulfillable(MarkUnfulfillableCommand command, Actor actor);
 
@@ -26,7 +26,7 @@ public interface LoanRequestCancelService {
 	 * 자료는 그동안 배정된 채로 있었으므로 손대지 않는다.
 	 *
 	 * @throws LoanRequestTransitionException 제공관 사서가 아니거나 발송 불가 확인 상태가 아닌 경우
-	 * @throws NoSuchElementException         요청이 없는 경우
+	 * @throws NotFoundException              요청이 없는 경우
 	 */
 	void resume(Long loanRequestId, Actor actor);
 
@@ -36,7 +36,7 @@ public interface LoanRequestCancelService {
 	 *
 	 * @throws LoanRequestTransitionException 이 관계로는 취소할 수 없거나, 취소할 수 없는 상태이거나, 고를 수 없는 사유인 경우
 	 * @throws IllegalArgumentException       사유가 없거나, 사유가 요구하는 메모가 없는 경우
-	 * @throws NoSuchElementException         요청이 없는 경우
+	 * @throws NotFoundException              요청이 없는 경우
 	 */
 	void cancel(CancelLoanCommand command, Actor actor);
 }

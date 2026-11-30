@@ -2,6 +2,8 @@ package com.hyeon.interlibraryloan.loanrequest.application;
 
 import com.hyeon.interlibraryloan.book.domain.entity.Item;
 import com.hyeon.interlibraryloan.book.domain.repository.ItemRepository;
+import com.hyeon.interlibraryloan.common.exception.ErrorCode;
+import com.hyeon.interlibraryloan.common.exception.NotFoundException;
 import com.hyeon.interlibraryloan.common.type.ActorType;
 import com.hyeon.interlibraryloan.common.vo.Actor;
 import com.hyeon.interlibraryloan.library.domain.entity.Library;
@@ -28,7 +30,6 @@ import com.hyeon.interlibraryloan.member.domain.repository.PatronRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -71,10 +72,10 @@ public class LoanRequestServiceImpl implements LoanRequestService {
 		LocalDate today = LocalDate.now(clock);
 
 		Patron patron = patronRepository.findByIdForUpdate(actor.patronId())
-				.orElseThrow(() -> new NoSuchElementException("이용자가 없습니다: " + actor.patronId()));
+				.orElseThrow(() -> new NotFoundException(ErrorCode.PATRON_NOT_FOUND, "이용자가 없습니다: " + actor.patronId()));
 		requireOwnAccount(patron, actor);
 		Item item = itemRepository.findByIdForUpdate(command.itemId())
-				.orElseThrow(() -> new NoSuchElementException("자료가 없습니다: " + command.itemId()));
+				.orElseThrow(() -> new NotFoundException(ErrorCode.ITEM_NOT_FOUND, "자료가 없습니다: " + command.itemId()));
 		LibraryPolicy lendingPolicy = policyOf(item.getLibrary());
 
 		Set<RequestBlockReason> reasons = LoanRequestEligibility.evaluate(conditions(patron, item, lendingPolicy, today));

@@ -1,8 +1,8 @@
 package com.hyeon.interlibraryloan.loanrequest.application;
 
+import com.hyeon.interlibraryloan.common.exception.NotFoundException;
 import com.hyeon.interlibraryloan.common.vo.Actor;
 import com.hyeon.interlibraryloan.loanrequest.domain.exception.LoanRequestTransitionException;
-import java.util.NoSuchElementException;
 
 /**
  * 도착한 책의 수령. 이용자가 찾아가면 대출 처리하고, 수령 기한이 지나도록 찾아가지 않으면 미수령으로 처리한다.
@@ -16,7 +16,7 @@ public interface LoanRequestPickupService {
 	 *
 	 * @throws LoanRequestTransitionException 요청관 사서가 아니거나, 도착한 상태가 아니거나,
 	 *                                        받는 사람이 신청자 본인이나 가족이 아닌 경우
-	 * @throws NoSuchElementException         요청이나 받는 이용자가 없는 경우
+	 * @throws NotFoundException              요청이나 받는 이용자가 없는 경우
 	 */
 	void checkOut(CheckOutLoanCommand command, Actor actor);
 
@@ -26,7 +26,7 @@ public interface LoanRequestPickupService {
 	 *
 	 * @throws LoanRequestTransitionException 시스템이나 요청관 사서가 아니거나, 도착한 상태가 아니거나,
 	 *                                        수령 기한이 아직 지나지 않은 경우
-	 * @throws NoSuchElementException         요청이 없는 경우
+	 * @throws NotFoundException              요청이 없는 경우
 	 */
 	void expirePickup(Long loanRequestId, Actor actor);
 }

@@ -1,5 +1,7 @@
 package com.hyeon.interlibraryloan.loanrequest.application;
 
+import com.hyeon.interlibraryloan.common.exception.ErrorCode;
+import com.hyeon.interlibraryloan.common.exception.NotFoundException;
 import com.hyeon.interlibraryloan.common.vo.Actor;
 import com.hyeon.interlibraryloan.library.application.LibraryCalendarService;
 import com.hyeon.interlibraryloan.loanrequest.domain.entity.Loan;
@@ -14,7 +16,6 @@ import com.hyeon.interlibraryloan.member.domain.repository.PatronRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.NoSuchElementException;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -49,7 +50,8 @@ public class LoanRequestPickupServiceImpl implements LoanRequestPickupService {
 		LoanRequestStatus from = loanRequest.getStatus();
 		Instant now = clock.instant();
 		Patron receiver = patronRepository.findById(command.receiverPatronId())
-				.orElseThrow(() -> new NoSuchElementException("받는 이용자가 없습니다: " + command.receiverPatronId()));
+				.orElseThrow(() -> new NotFoundException(ErrorCode.PATRON_NOT_FOUND,
+						"받는 이용자가 없습니다: " + command.receiverPatronId()));
 		ActorRelation receiverRelation = actorRelationService.receiverRelationOf(receiver.getId(), loanRequest);
 		LocalDate dueDate = libraryCalendarService.loanDueDate(
 				loanRequest.getBorrowingLibrary().getId(), LocalDate.now(clock));
@@ -74,6 +76,7 @@ public class LoanRequestPickupServiceImpl implements LoanRequestPickupService {
 
 	private LoanRequest lock(Long loanRequestId) {
 		return loanRequestRepository.findByIdForUpdate(loanRequestId)
-				.orElseThrow(() -> new NoSuchElementException("요청이 없습니다: " + loanRequestId));
+				.orElseThrow(() -> new NotFoundException(ErrorCode.LOAN_REQUEST_NOT_FOUND,
+						"요청이 없습니다: " + loanRequestId));
 	}
 }

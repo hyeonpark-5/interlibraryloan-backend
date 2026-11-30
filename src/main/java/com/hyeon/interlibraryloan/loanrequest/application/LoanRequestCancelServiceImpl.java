@@ -2,6 +2,8 @@ package com.hyeon.interlibraryloan.loanrequest.application;
 
 import com.hyeon.interlibraryloan.book.domain.entity.Item;
 import com.hyeon.interlibraryloan.book.domain.repository.ItemRepository;
+import com.hyeon.interlibraryloan.common.exception.ErrorCode;
+import com.hyeon.interlibraryloan.common.exception.NotFoundException;
 import com.hyeon.interlibraryloan.common.vo.Actor;
 import com.hyeon.interlibraryloan.loanrequest.domain.entity.CancelReason;
 import com.hyeon.interlibraryloan.loanrequest.domain.entity.LoanRequest;
@@ -14,7 +16,6 @@ import com.hyeon.interlibraryloan.loanrequest.domain.type.CancelReasonCode;
 import com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestAction;
 import com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestStatus;
 import java.time.Clock;
-import java.util.NoSuchElementException;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -95,7 +96,8 @@ public class LoanRequestCancelServiceImpl implements LoanRequestCancelService {
 
 	private LoanRequest lock(Long loanRequestId) {
 		return loanRequestRepository.findByIdForUpdate(loanRequestId)
-				.orElseThrow(() -> new NoSuchElementException("요청이 없습니다: " + loanRequestId));
+				.orElseThrow(() -> new NotFoundException(ErrorCode.LOAN_REQUEST_NOT_FOUND,
+						"요청이 없습니다: " + loanRequestId));
 	}
 
 	/** 취소 사유 행을 만든다. 저장은 상태머신이 허용한 뒤에 한다. 메모가 필요한데 없으면 여기서 걸린다 */

@@ -14,6 +14,7 @@ import com.hyeon.interlibraryloan.book.domain.repository.BibRecordRepository;
 import com.hyeon.interlibraryloan.book.domain.repository.ItemRepository;
 import com.hyeon.interlibraryloan.book.domain.repository.MaterialTypeRepository;
 import com.hyeon.interlibraryloan.book.domain.type.ItemStatus;
+import com.hyeon.interlibraryloan.common.exception.NotFoundException;
 import com.hyeon.interlibraryloan.common.type.ActorType;
 import com.hyeon.interlibraryloan.common.vo.Actor;
 import com.hyeon.interlibraryloan.library.domain.entity.Library;
@@ -41,7 +42,6 @@ import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.NoSuchElementException;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -290,6 +290,6 @@ class LoanRequestServiceTest {
 	@DisplayName("없는 자료는 신청할 수 없다")
 	void unknownItem() {
 		assertThatThrownBy(() -> service.request(new RequestLoanCommand(-1L), actor))
-				.isInstanceOf(NoSuchElementException.class);
+				.isInstanceOf(NotFoundException.class);
 	}
 }
