@@ -2,16 +2,24 @@ package com.hyeon.interlibraryloan.loanrequest.api;
 
 import com.hyeon.interlibraryloan.common.vo.Actor;
 import com.hyeon.interlibraryloan.common.web.CurrentActor;
+import com.hyeon.interlibraryloan.loanrequest.api.dto.CheckInLoanRequest;
 import com.hyeon.interlibraryloan.loanrequest.api.dto.CheckOutLoanRequest;
+import com.hyeon.interlibraryloan.loanrequest.api.dto.CompleteLoanRequest;
 import com.hyeon.interlibraryloan.loanrequest.api.dto.MarkUnfulfillableRequest;
+import com.hyeon.interlibraryloan.loanrequest.api.dto.ReportLostRequest;
+import com.hyeon.interlibraryloan.loanrequest.api.dto.ReturnShipLoanRequest;
 import com.hyeon.interlibraryloan.loanrequest.api.dto.ShipLoanRequest;
 import com.hyeon.interlibraryloan.loanrequest.api.dto.StaffCancelLoanRequest;
 import com.hyeon.interlibraryloan.loanrequest.application.CancelLoanCommand;
+import com.hyeon.interlibraryloan.loanrequest.application.CheckInLoanCommand;
 import com.hyeon.interlibraryloan.loanrequest.application.CheckOutLoanCommand;
+import com.hyeon.interlibraryloan.loanrequest.application.CompleteLoanCommand;
 import com.hyeon.interlibraryloan.loanrequest.application.LoanRequestCancelService;
 import com.hyeon.interlibraryloan.loanrequest.application.LoanRequestPickupService;
+import com.hyeon.interlibraryloan.loanrequest.application.LoanRequestReturnService;
 import com.hyeon.interlibraryloan.loanrequest.application.LoanRequestShipmentService;
 import com.hyeon.interlibraryloan.loanrequest.application.MarkUnfulfillableCommand;
+import com.hyeon.interlibraryloan.loanrequest.application.ReturnShipLoanCommand;
 import com.hyeon.interlibraryloan.loanrequest.application.ShipLoanCommand;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -40,6 +48,7 @@ public class StaffLoanRequestController {
 	private final LoanRequestShipmentService shipmentService;
 	private final LoanRequestCancelService cancelService;
 	private final LoanRequestPickupService pickupService;
+	private final LoanRequestReturnService returnService;
 
 	@Operation(summary = "발송", description = "제공관 사서가 책을 요청관으로 보낸다. 본문은 없어도 된다.")
 	@PostMapping("/ship")
@@ -88,6 +97,51 @@ public class StaffLoanRequestController {
 	public ResponseEntity<Void> checkOut(@PathVariable Long loanRequestId,
 			@Valid @RequestBody CheckOutLoanRequest request, @CurrentActor Actor actor) {
 		pickupService.checkOut(new CheckOutLoanCommand(loanRequestId, request.receiverPatronId()), actor);
+		return ResponseEntity.noContent().build();
+	}
+
+	@Operation(summary = "미수령 처리", description = "수령 기한이 지나도록 찾아가지 않은 요청을 요청관 사서가 미수령으로 바꾼다.")
+	@PostMapping("/expire-pickup")
+	public ResponseEntity<Void> expirePickup(@PathVariable Long loanRequestId, @CurrentActor Actor actor) {
+		pickupService.expirePickup(loanRequestId, actor);
+		return ResponseEntity.noContent().build();
+	}
+
+	@Operation(summary = "반납",
+			description = "참여 도서관 어디서나 반납받는다. 제공관에서 받으면 검수 결과가 필요하고 바로 완료된다. 본문은 없어도 된다.")
+	@PostMapping("/check-in")
+	public ResponseEntity<Void> checkIn(@PathVariable Long loanRequestId,
+			@Valid @RequestBody(required = false) CheckInLoanRequest request, @CurrentActor Actor actor) {
+		CheckInLoanRequest input = request == null ? CheckInLoanRequest.empty() : request;
+		returnService.checkIn(
+				new CheckInLoanCommand(loanRequestId, input.isAccessoryConfirmed(), input.inspection()), actor);
+		return ResponseEntity.noContent().build();
+	}
+
+	@Operation(summary = "분실 처리", description = "요청관 사서가 대출 중인 책을 분실로 처리한다. 본문은 없어도 된다.")
+	@PostMapping("/report-lost")
+	public ResponseEntity<Void> reportLost(@PathVariable Long loanRequestId,
+			@Valid @RequestBody(required = false) ReportLostRequest request, @CurrentActor Actor actor) {
+		ReportLostRequest input = request == null ? ReportLostRequest.empty() : request;
+		returnService.reportLost(loanRequestId, input.note(), actor);
+		return ResponseEntity.noContent().build();
+	}
+
+	@Operation(summary = "회송", description = "책을 가진 도서관의 사서가 제공관으로 돌려보낸다. 본문은 없어도 된다.")
+	@PostMapping("/return-ship")
+	public ResponseEntity<Void> returnShip(@PathVariable Long loanRequestId,
+			@Valid @RequestBody(required = false) ReturnShipLoanRequest request, @CurrentActor Actor actor) {
+		ReturnShipLoanRequest input = request == null ? ReturnShipLoanRequest.empty() : request;
+		returnService.returnShip(
+				new ReturnShipLoanCommand(loanRequestId, input.trackingNo(), input.conditionNote()), actor);
+		return ResponseEntity.noContent().build();
+	}
+
+	@Operation(summary = "완료", description = "제공관 사서가 돌아온 책을 받아 검수한다. 요청이 끝난다.")
+	@PostMapping("/complete")
+	public ResponseEntity<Void> complete(@PathVariable Long loanRequestId,
+			@Valid @RequestBody CompleteLoanRequest request, @CurrentActor Actor actor) {
+		returnService.complete(new CompleteLoanCommand(loanRequestId, request.inspection()), actor);
 		return ResponseEntity.noContent().build();
 	}
 }

@@ -15,15 +15,20 @@ import com.hyeon.interlibraryloan.common.exception.InvalidInputException;
 import com.hyeon.interlibraryloan.common.exception.NotFoundException;
 import com.hyeon.interlibraryloan.common.vo.Actor;
 import com.hyeon.interlibraryloan.loanrequest.application.CancelLoanCommand;
+import com.hyeon.interlibraryloan.loanrequest.application.CheckInLoanCommand;
 import com.hyeon.interlibraryloan.loanrequest.application.CheckOutLoanCommand;
+import com.hyeon.interlibraryloan.loanrequest.application.CompleteLoanCommand;
 import com.hyeon.interlibraryloan.loanrequest.application.LoanRequestCancelService;
 import com.hyeon.interlibraryloan.loanrequest.application.LoanRequestPickupService;
+import com.hyeon.interlibraryloan.loanrequest.application.LoanRequestReturnService;
 import com.hyeon.interlibraryloan.loanrequest.application.LoanRequestShipmentService;
 import com.hyeon.interlibraryloan.loanrequest.application.MarkUnfulfillableCommand;
+import com.hyeon.interlibraryloan.loanrequest.application.ReturnShipLoanCommand;
 import com.hyeon.interlibraryloan.loanrequest.application.ShipLoanCommand;
-import com.hyeon.interlibraryloan.loanrequest.domain.exception.LoanRequestTransitionException;
 import com.hyeon.interlibraryloan.loanrequest.domain.exception.LoanRequestTransitionException.Rejection;
+import com.hyeon.interlibraryloan.loanrequest.domain.exception.LoanRequestTransitionException;
 import com.hyeon.interlibraryloan.loanrequest.domain.type.CancelReasonCode;
+import com.hyeon.interlibraryloan.loanrequest.domain.type.InspectionResult;
 import com.hyeon.interlibraryloan.member.application.ActorLookupService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -64,6 +69,9 @@ class StaffLoanRequestControllerTest {
 	LoanRequestPickupService pickupService;
 
 	@MockitoBean
+	LoanRequestReturnService returnService;
+
+	@MockitoBean
 	ActorLookupService actorLookupService;
 
 	@BeforeEach
@@ -78,7 +86,7 @@ class StaffLoanRequestControllerTest {
 	}
 
 	private void assertNoServiceCalled() {
-		verifyNoInteractions(shipmentService, cancelService, pickupService);
+		verifyNoInteractions(shipmentService, cancelService, pickupService, returnService);
 	}
 
 	@Nested
@@ -86,12 +94,13 @@ class StaffLoanRequestControllerTest {
 	class Common {
 
 		@ParameterizedTest
-		@ValueSource(strings = {"/ship", "/mark-unfulfillable", "/resume", "/cancel", "/arrive", "/check-out"})
+		@ValueSource(strings = {"/ship", "/mark-unfulfillable", "/resume", "/cancel", "/arrive", "/check-out",
+				"/expire-pickup", "/check-in", "/report-lost", "/return-ship", "/complete"})
 		@DisplayName("누가 요청했는지 알 수 없으면 401로 응답하고 서비스를 부르지 않는다")
 		void unauthenticated(String path) throws Exception {
 			mockMvc.perform(post(BASE + path)
 							.contentType(MediaType.APPLICATION_JSON)
-							.content("{\"reason\": \"NOT_ON_SHELF\", \"receiverPatronId\": 20}"))
+							.content("{\"reason\": \"NOT_ON_SHELF\", \"receiverPatronId\": 20, \"inspection\": \"NORMAL\"}"))
 					.andExpect(status().isUnauthorized())
 					.andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
 			assertNoServiceCalled();
@@ -349,6 +358,187 @@ class StaffLoanRequestControllerTest {
 			mockMvc.perform(action("/check-out", "{\"receiverPatronId\": 99}"))
 					.andExpect(status().isNotFound())
 					.andExpect(jsonPath("$.code").value("PATRON_NOT_FOUND"));
+		}
+	}
+
+	@Nested
+	@DisplayName("미수령 처리 POST /expire-pickup")
+	class ExpirePickup {
+
+		@Test
+		@DisplayName("요청 id만 넘기고 204로 응답한다")
+		void expired() throws Exception {
+			mockMvc.perform(action("/expire-pickup", null)).andExpect(status().isNoContent());
+			then(pickupService).should().expirePickup(7L, LIBRARIAN);
+		}
+
+		@Test
+		@DisplayName("수령 기한이 아직 지나지 않았으면 409로 응답한다")
+		void deadlineNotPassed() throws Exception {
+			// given
+			willThrow(new LoanRequestTransitionException(Rejection.PICKUP_DEADLINE_NOT_PASSED,
+					"수령 기한(2026-12-08)이 지나야 미수령으로 처리할 수 있습니다"))
+					.given(pickupService).expirePickup(any(), any());
+
+			// when, then
+			mockMvc.perform(action("/expire-pickup", null))
+					.andExpect(status().isConflict())
+					.andExpect(jsonPath("$.code").value("PICKUP_DEADLINE_NOT_PASSED"))
+					.andExpect(jsonPath("$.detail").value("수령 기한(2026-12-08)이 지나야 미수령으로 처리할 수 있습니다"));
+		}
+	}
+
+	@Nested
+	@DisplayName("반납 POST /check-in")
+	class CheckIn {
+
+		@Test
+		@DisplayName("부록 확인과 검수 결과를 명령으로 옮기고 204로 응답한다")
+		void checkedIn() throws Exception {
+			mockMvc.perform(action("/check-in", "{\"accessoryConfirmed\": true, \"inspection\": \"DAMAGED\"}"))
+					.andExpect(status().isNoContent());
+			then(returnService).should()
+					.checkIn(new CheckInLoanCommand(7L, true, InspectionResult.DAMAGED), LIBRARIAN);
+		}
+
+		@Test
+		@DisplayName("본문 없이 보내면 부록 미확인, 검수 결과 없음으로 넘긴다")
+		void withoutBody() throws Exception {
+			mockMvc.perform(action("/check-in", null)).andExpect(status().isNoContent());
+			then(returnService).should().checkIn(new CheckInLoanCommand(7L, false, null), LIBRARIAN);
+		}
+
+		@Test
+		@DisplayName("부록 확인 값이 없으면 확인하지 않은 것으로 넘긴다")
+		void accessoryDefaultsToFalse() throws Exception {
+			mockMvc.perform(action("/check-in", "{\"inspection\": \"NORMAL\"}")).andExpect(status().isNoContent());
+			then(returnService).should()
+					.checkIn(new CheckInLoanCommand(7L, false, InspectionResult.NORMAL), LIBRARIAN);
+		}
+
+		@Test
+		@DisplayName("부록이 딸린 책인데 부록을 확인하지 않았으면 422로 응답한다")
+		void accessoryNotConfirmed() throws Exception {
+			// given
+			willThrow(new LoanRequestTransitionException(Rejection.ACCESSORY_NOT_CONFIRMED,
+					"부록(별책 부록 1권)이 함께 돌아왔는지 확인해야 반납받을 수 있습니다"))
+					.given(returnService).checkIn(any(), any());
+
+			// when, then
+			mockMvc.perform(action("/check-in", "{}"))
+					.andExpect(status().isUnprocessableContent())
+					.andExpect(jsonPath("$.code").value("ACCESSORY_NOT_CONFIRMED"));
+		}
+
+		@Test
+		@DisplayName("제공관에서 받는데 검수 결과가 없으면 400으로 응답한다")
+		void inspectionRequiredAtLender() throws Exception {
+			// given
+			willThrow(new InvalidInputException("제공관에서 반납받을 때는 검수 결과가 있어야 합니다"))
+					.given(returnService).checkIn(any(), any());
+
+			// when, then
+			mockMvc.perform(action("/check-in", "{}"))
+					.andExpect(status().isBadRequest())
+					.andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+					.andExpect(jsonPath("$.detail").value("제공관에서 반납받을 때는 검수 결과가 있어야 합니다"));
+		}
+
+		@Test
+		@DisplayName("없는 검수 결과 값을 보내면 400으로 응답하고 서비스를 부르지 않는다")
+		void unknownInspection() throws Exception {
+			mockMvc.perform(action("/check-in", "{\"inspection\": \"BROKEN\"}"))
+					.andExpect(status().isBadRequest())
+					.andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+			assertNoServiceCalled();
+		}
+	}
+
+	@Nested
+	@DisplayName("분실 처리 POST /report-lost")
+	class ReportLost {
+
+		@Test
+		@DisplayName("분실 경위를 넘기고 204로 응답한다")
+		void reported() throws Exception {
+			mockMvc.perform(action("/report-lost", "{\"note\": \"이사 중 분실\"}")).andExpect(status().isNoContent());
+			then(returnService).should().reportLost(7L, "이사 중 분실", LIBRARIAN);
+		}
+
+		@Test
+		@DisplayName("본문 없이도 분실 처리할 수 있다")
+		void withoutBody() throws Exception {
+			mockMvc.perform(action("/report-lost", null)).andExpect(status().isNoContent());
+			then(returnService).should().reportLost(7L, null, LIBRARIAN);
+		}
+
+		@Test
+		@DisplayName("분실 경위가 500자를 넘으면 400으로 응답하고 서비스를 부르지 않는다")
+		void noteTooLong() throws Exception {
+			mockMvc.perform(action("/report-lost", "{\"note\": \"" + "가".repeat(501) + "\"}"))
+					.andExpect(status().isBadRequest())
+					.andExpect(jsonPath("$.errors[0].field").value("note"));
+			assertNoServiceCalled();
+		}
+	}
+
+	@Nested
+	@DisplayName("회송 POST /return-ship")
+	class ReturnShip {
+
+		@Test
+		@DisplayName("운송장 번호와 책 상태 메모를 명령으로 옮기고 204로 응답한다")
+		void returnShipped() throws Exception {
+			mockMvc.perform(action("/return-ship", "{\"trackingNo\": \"R-200\", \"conditionNote\": \"이상 없음\"}"))
+					.andExpect(status().isNoContent());
+			then(returnService).should().returnShip(new ReturnShipLoanCommand(7L, "R-200", "이상 없음"), LIBRARIAN);
+		}
+
+		@Test
+		@DisplayName("본문 없이도 회송할 수 있다")
+		void withoutBody() throws Exception {
+			mockMvc.perform(action("/return-ship", null)).andExpect(status().isNoContent());
+			then(returnService).should().returnShip(new ReturnShipLoanCommand(7L, null, null), LIBRARIAN);
+		}
+
+		@Test
+		@DisplayName("책 상태 메모가 500자를 넘으면 400으로 응답하고 서비스를 부르지 않는다")
+		void conditionNoteTooLong() throws Exception {
+			mockMvc.perform(action("/return-ship", "{\"conditionNote\": \"" + "가".repeat(501) + "\"}"))
+					.andExpect(status().isBadRequest())
+					.andExpect(jsonPath("$.errors[0].field").value("conditionNote"));
+			assertNoServiceCalled();
+		}
+	}
+
+	@Nested
+	@DisplayName("완료 POST /complete")
+	class Complete {
+
+		@Test
+		@DisplayName("검수 결과를 명령으로 옮기고 204로 응답한다")
+		void completed() throws Exception {
+			mockMvc.perform(action("/complete", "{\"inspection\": \"NORMAL\"}")).andExpect(status().isNoContent());
+			then(returnService).should().complete(new CompleteLoanCommand(7L, InspectionResult.NORMAL), LIBRARIAN);
+		}
+
+		@Test
+		@DisplayName("검수 결과가 없으면 400으로 응답하고 서비스를 부르지 않는다")
+		void inspectionMissing() throws Exception {
+			mockMvc.perform(action("/complete", "{}"))
+					.andExpect(status().isBadRequest())
+					.andExpect(jsonPath("$.errors[0].field").value("inspection"))
+					.andExpect(jsonPath("$.errors[0].message").value("검수 결과를 골라야 합니다"));
+			assertNoServiceCalled();
+		}
+
+		@Test
+		@DisplayName("본문이 없으면 400으로 응답하고 서비스를 부르지 않는다")
+		void bodyMissing() throws Exception {
+			mockMvc.perform(action("/complete", null))
+					.andExpect(status().isBadRequest())
+					.andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+			assertNoServiceCalled();
 		}
 	}
 }
