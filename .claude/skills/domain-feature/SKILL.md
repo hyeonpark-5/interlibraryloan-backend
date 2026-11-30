@@ -28,7 +28,7 @@ com.hyeon.interlibraryloan
 | 층 | 담는 것 | 의존 |
 |---|---|---|
 | `domain` | 엔티티, 리포지토리 인터페이스, 순수 규칙, 도메인 예외 | 다른 층에 의존하지 않음 |
-| `application` | 서비스, 명령/조회 객체, 트랜잭션 | domain |
+| `application` | 서비스 인터페이스와 구현(`Impl`), 명령/조회 객체, 트랜잭션 | domain |
 | `api` | 컨트롤러, 요청/응답 DTO | application |
 
 `domain` 안은 종류별 하위 패키지로 나눈다. 새 클래스는 반드시 이 중 하나에 넣는다.
@@ -78,7 +78,11 @@ com.hyeon.interlibraryloan
 
 ## 서비스 규칙
 
-- 클래스에 `@Transactional(readOnly = true)`, 쓰기 메서드에만 `@Transactional`.
+- **서비스는 인터페이스와 구현으로 나눈다.** 인터페이스는 `XxxService`, 구현은 같은 패키지의 `XxxServiceImpl`이다. 다른 클래스와 테스트는 인터페이스 타입으로 주입받는다. 예) `LoanRequestService`, `LoanRequestServiceImpl`
+  - 인터페이스: 무엇을 하는지와 던지는 예외를 메서드 javadoc으로 적는다. 애너테이션은 붙이지 않는다.
+  - 구현: `@Service`, `@RequiredArgsConstructor`, 트랜잭션 애너테이션을 붙이고, 메서드에 `@Override`를 단다. 잠금 순서처럼 어떻게 하는지는 구현의 클래스 javadoc에 적는다.
+  - 서비스가 아닌 보조 컴포넌트(`@Component`, 예: `RequestNoIssuer`, `LoanRequestHistoryRecorder`)는 나누지 않는다.
+- 구현 클래스에 `@Transactional(readOnly = true)`, 쓰기 메서드에만 `@Transactional`.
 - 입력은 명령 record와 **행위자(Actor)**를 받는다. Security 도입 전에도 행위자를 파라미터로 받아야 권한 검사를 나중에 덧붙이지 않아도 된다.
 - 현재 시각과 날짜는 주입받은 `Clock`으로 구한다. 기한 계산을 테스트에서 고정된 시각으로 검증하기 위해서다.
 - 분기가 많은 계산과 규칙은 도메인으로 내려서 단위 테스트한다. 서비스는 조회, 조율, 저장만 한다.
