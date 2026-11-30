@@ -29,6 +29,7 @@ import com.hyeon.interlibraryloan.member.domain.type.UserRole;
 import jakarta.persistence.EntityManager;
 import java.util.List;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -76,6 +77,9 @@ abstract class LoanRequestFlowTestSupport {
 	@Autowired
 	protected EntityManager entityManager;
 
+	@Autowired
+	protected AdjustableClock clock;
+
 	protected Library gangnam;
 	protected Library jeongdok;
 	protected Library gangdong;
@@ -105,6 +109,11 @@ abstract class LoanRequestFlowTestSupport {
 		BibRecord bib = bibRecordRepository.save(BookFixtures.bibRecord("9791190000079"));
 		item = itemRepository.save(BookFixtures.availableItem(jeongdok, bib, general, "EMT-FLOW-1"));
 		requestId = requestService.request(new RequestLoanCommand(item.getId()), requester).loanRequestId();
+	}
+
+	@AfterEach
+	void resetClock() {
+		clock.reset();
 	}
 
 	protected Actor librarianAt(Library library, String loginId) {

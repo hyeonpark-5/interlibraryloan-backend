@@ -1,0 +1,279 @@
+package com.hyeon.interlibraryloan.loanrequest.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.hyeon.interlibraryloan.book.domain.type.ItemStatus;
+import com.hyeon.interlibraryloan.common.type.ActorType;
+import com.hyeon.interlibraryloan.common.vo.Actor;
+import com.hyeon.interlibraryloan.library.domain.entity.PublicHoliday;
+import com.hyeon.interlibraryloan.library.domain.repository.PublicHolidayRepository;
+import com.hyeon.interlibraryloan.loanrequest.domain.entity.Loan;
+import com.hyeon.interlibraryloan.loanrequest.domain.entity.LoanRequest;
+import com.hyeon.interlibraryloan.loanrequest.domain.exception.LoanRequestTransitionException.Rejection;
+import com.hyeon.interlibraryloan.loanrequest.domain.repository.LoanRepository;
+import com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestAction;
+import com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestStatus;
+import com.hyeon.interlibraryloan.member.domain.entity.Patron;
+import com.hyeon.interlibraryloan.member.domain.fixture.MemberFixtures;
+import java.time.LocalDate;
+import java.util.NoSuchElementException;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+
+/**
+ * 대출 처리와 미수령 처리. 책은 2098년 6월 1일(일)에 강남도서관에 도착했고 수령 기한은 6월 9일(월)이다.
+ * 강남도서관은 첫째, 셋째 수요일(6월 4일, 18일)에 쉰다.
+ *
+ * <pre>
+ *     2098년 6월
+ * 월 화 수 목 금 토 일
+ *                    1
+ *  2  3  4  5  6  7  8
+ *  9 10 11 12 13 14 15
+ * 16 17 18 19 20 21 22
+ * </pre>
+ */
+class LoanRequestPickupServiceTest extends LoanRequestFlowTestSupport {
+
+	static final LocalDate PICKUP_DUE = LocalDate.of(2098, 6, 9);
+
+	@Autowired
+	LoanRequestPickupService service;
+
+	@Autowired
+	LoanRequestShipmentService shipmentService;
+
+	@Autowired
+	LoanRepository loanRepository;
+
+	@Autowired
+	PublicHolidayRepository publicHolidayRepository;
+
+	@BeforeEach
+	void shipAndArrive() {
+		shipmentService.ship(new ShipLoanCommand(requestId, null, null), lendingLibrarian);
+		shipmentService.arrive(requestId, borrowingLibrarian);
+	}
+
+	private void checkOutToRequester(Actor actor) {
+		service.checkOut(new CheckOutLoanCommand(requestId, patron.getId()), actor);
+	}
+
+	private static LocalDate june(int day) {
+		return LocalDate.of(2098, 6, day);
+	}
+
+	private void assertStillArrived(int expectedHistoryRows) {
+		flushAndClear();
+		assertThat(reloadedRequest().getStatus()).isEqualTo(LoanRequestStatus.ARRIVED);
+		assertThat(loanRepository.findById(requestId)).isEmpty();
+		assertThat(history()).hasSize(expectedHistoryRows);
+	}
+
+	@Nested
+	@DisplayName("대출 처리")
+	class CheckOut {
+
+		@Test
+		@DisplayName("BR-11 요청관 사서가 신청자에게 대출하면 대출 기록이 생기고, 반납예정일은 달력으로 15일 뒤다")
+		void checkOutToRequesterOnArrivalDay() {
+			// when: 도착한 6월 1일에 바로 찾아갔다
+			checkOutToRequester(borrowingLibrarian);
+			flushAndClear();
+
+			// then: 요청. 수령 기한은 그대로 남는다
+			LoanRequest onLoan = reloadedRequest();
+			assertThat(onLoan.getStatus()).isEqualTo(LoanRequestStatus.ON_LOAN);
+			assertThat(onLoan.getPickupDueDate()).isEqualTo(PICKUP_DUE);
+			assertThat(reloadedItem().getStatus()).isEqualTo(ItemStatus.LENT_OUT);
+
+			// then: 대출 기록. 6월 1일 + 15일 = 16일(월), 여는 날
+			Loan loan = loanRepository.findById(requestId).orElseThrow();
+			assertThat(loan.getReceivedBy().getId()).isEqualTo(patron.getId());
+			assertThat(loan.getCheckedOutAt()).isEqualTo(clock.instant());
+			assertThat(loan.getDueDate()).isEqualTo(june(16));
+			assertThat(loan.isReturned()).isFalse();
+
+			// then: 이력
+			assertThat(history()).hasSize(4).last().satisfies(row -> {
+				assertThat(row.getFromStatus()).isEqualTo(LoanRequestStatus.ARRIVED);
+				assertThat(row.getToStatus()).isEqualTo(LoanRequestStatus.ON_LOAN);
+				assertThat(row.getAction()).isEqualTo(LoanRequestAction.CHECK_OUT);
+				assertThat(row.getActorUser().getId()).isEqualTo(borrowingLibrarian.userId());
+			});
+		}
+
+		@Test
+		@DisplayName("BR-11 반납예정일은 도착한 날이 아니라 실제로 찾아간 날부터 세고, 휴관일이면 다음 개관일로 민다")
+		void dueDateCountsFromPickupDayAndRolls() {
+			// given: 6월 3일에 찾아갔다
+			clock.moveTo(june(3));
+
+			// when
+			checkOutToRequester(borrowingLibrarian);
+			flushAndClear();
+
+			// then: 6월 3일 + 15일 = 18일, 셋째 수요일 휴관이라 19일
+			assertThat(loanRepository.findById(requestId).orElseThrow().getDueDate()).isEqualTo(june(19));
+		}
+
+		@Test
+		@DisplayName("BR-11 반납예정일이 공휴일이면 다음 개관일로 민다")
+		void dueDateRollsOverHoliday() {
+			// given
+			publicHolidayRepository.saveAndFlush(PublicHoliday.of(june(16), "임시공휴일"));
+
+			// when
+			checkOutToRequester(borrowingLibrarian);
+			flushAndClear();
+
+			// then: 6월 1일 + 15일 = 16일 공휴일, 17일
+			assertThat(loanRepository.findById(requestId).orElseThrow().getDueDate()).isEqualTo(june(17));
+		}
+
+		@Test
+		@DisplayName("수령 기한이 지났어도 아직 미수령으로 처리되지 않았다면 대출할 수 있다")
+		void lateButNotYetExpired() {
+			clock.moveTo(PICKUP_DUE.plusDays(1));
+
+			checkOutToRequester(borrowingLibrarian);
+			flushAndClear();
+
+			assertThat(reloadedRequest().getStatus()).isEqualTo(LoanRequestStatus.ON_LOAN);
+		}
+
+		@Test
+		@DisplayName("BR-16 신청자도 가족도 아닌 사람에게는 대출할 수 없다")
+		void strangerCannotReceive() {
+			Patron stranger = patronRepository.save(MemberFixtures.activePatron(gangnam, "MA-FLOW-2"));
+
+			assertRejected(() -> service.checkOut(new CheckOutLoanCommand(requestId, stranger.getId()),
+					borrowingLibrarian), Rejection.INVALID_RECEIVER);
+			assertStillArrived(3);
+		}
+
+		@Test
+		@DisplayName("요청관 사서만 대출 처리를 할 수 있다. 이용자가 스스로 처리할 수는 없다")
+		void onlyBorrowingLibrarian() {
+			assertRejected(() -> checkOutToRequester(lendingLibrarian), Rejection.NOT_PERMITTED);
+			assertRejected(() -> checkOutToRequester(otherLibrarian), Rejection.NOT_PERMITTED);
+			assertRejected(() -> checkOutToRequester(requester), Rejection.NOT_PERMITTED);
+			assertStillArrived(3);
+		}
+
+		@Test
+		@DisplayName("한 번 대출한 요청은 다시 대출할 수 없다")
+		void cannotCheckOutTwice() {
+			checkOutToRequester(borrowingLibrarian);
+
+			assertRejected(() -> checkOutToRequester(borrowingLibrarian), Rejection.INVALID_STATE);
+		}
+
+		@Test
+		@DisplayName("없는 이용자에게는 대출할 수 없다")
+		void unknownReceiver() {
+			assertThatThrownBy(() -> service.checkOut(new CheckOutLoanCommand(requestId, -1L), borrowingLibrarian))
+					.isInstanceOf(NoSuchElementException.class);
+		}
+
+		@Test
+		@DisplayName("없는 요청은 대출할 수 없다")
+		void unknownRequest() {
+			assertThatThrownBy(() -> service.checkOut(new CheckOutLoanCommand(-1L, patron.getId()),
+					borrowingLibrarian)).isInstanceOf(NoSuchElementException.class);
+		}
+	}
+
+	@Nested
+	@DisplayName("미수령 처리")
+	class ExpirePickup {
+
+		@Test
+		@DisplayName("수령 기한이 지난 다음 날, 시스템이 미수령으로 처리한다. 이력에는 시스템이 한 것으로 남는다")
+		void systemExpiresAfterDeadline() {
+			// given
+			clock.moveTo(PICKUP_DUE.plusDays(1));
+
+			// when
+			service.expirePickup(requestId, Actor.system());
+			flushAndClear();
+
+			// then: 책은 아직 요청관에 있고 대출 기록은 없다
+			assertThat(reloadedRequest().getStatus()).isEqualTo(LoanRequestStatus.UNCLAIMED);
+			assertThat(reloadedItem().getStatus()).isEqualTo(ItemStatus.LENT_OUT);
+			assertThat(loanRepository.findById(requestId)).isEmpty();
+			assertThat(history()).hasSize(4).last().satisfies(row -> {
+				assertThat(row.getFromStatus()).isEqualTo(LoanRequestStatus.ARRIVED);
+				assertThat(row.getToStatus()).isEqualTo(LoanRequestStatus.UNCLAIMED);
+				assertThat(row.getAction()).isEqualTo(LoanRequestAction.EXPIRE_PICKUP);
+				assertThat(row.getActorType()).isEqualTo(ActorType.SYSTEM);
+				assertThat(row.getActorUser()).isNull();
+			});
+		}
+
+		@Test
+		@DisplayName("수령 기한 당일까지는 시스템도 사서도 미수령으로 처리할 수 없다")
+		void notBeforeDeadlinePasses() {
+			// given: 수령 기한 당일
+			clock.moveTo(PICKUP_DUE);
+
+			// when, then
+			assertRejected(() -> service.expirePickup(requestId, Actor.system()),
+					Rejection.PICKUP_DEADLINE_NOT_PASSED);
+			assertRejected(() -> service.expirePickup(requestId, borrowingLibrarian),
+					Rejection.PICKUP_DEADLINE_NOT_PASSED);
+			assertStillArrived(3);
+		}
+
+		@Test
+		@DisplayName("수령 기한이 지나면 요청관 사서도 직접 미수령으로 처리할 수 있다")
+		void borrowingLibrarianExpires() {
+			clock.moveTo(PICKUP_DUE.plusDays(1));
+
+			service.expirePickup(requestId, borrowingLibrarian);
+			flushAndClear();
+
+			assertThat(reloadedRequest().getStatus()).isEqualTo(LoanRequestStatus.UNCLAIMED);
+			assertThat(history()).last().satisfies(row -> assertThat(row.getActorType()).isEqualTo(ActorType.LIBRARIAN));
+		}
+
+		@Test
+		@DisplayName("제공관 사서와 이용자는 미수령으로 처리할 수 없다")
+		void othersCannotExpire() {
+			clock.moveTo(PICKUP_DUE.plusDays(1));
+
+			assertRejected(() -> service.expirePickup(requestId, lendingLibrarian), Rejection.NOT_PERMITTED);
+			assertRejected(() -> service.expirePickup(requestId, requester), Rejection.NOT_PERMITTED);
+			assertStillArrived(3);
+		}
+
+		@Test
+		@DisplayName("미수령으로 처리된 뒤에는 대출할 수 없다")
+		void cannotCheckOutAfterExpiry() {
+			clock.moveTo(PICKUP_DUE.plusDays(1));
+			service.expirePickup(requestId, Actor.system());
+
+			assertRejected(() -> checkOutToRequester(borrowingLibrarian), Rejection.INVALID_STATE);
+		}
+
+		@Test
+		@DisplayName("이미 찾아간 요청은 기한이 지나도 미수령으로 처리되지 않는다")
+		void cannotExpireAfterCheckOut() {
+			checkOutToRequester(borrowingLibrarian);
+			clock.moveTo(PICKUP_DUE.plusDays(1));
+
+			assertRejected(() -> service.expirePickup(requestId, Actor.system()), Rejection.INVALID_STATE);
+		}
+
+		@Test
+		@DisplayName("없는 요청은 미수령으로 처리할 수 없다")
+		void unknownRequest() {
+			assertThatThrownBy(() -> service.expirePickup(-1L, Actor.system()))
+					.isInstanceOf(NoSuchElementException.class);
+		}
+	}
+}

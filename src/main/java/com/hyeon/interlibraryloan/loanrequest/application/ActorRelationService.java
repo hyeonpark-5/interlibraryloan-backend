@@ -31,14 +31,27 @@ public class ActorRelationService {
 	public ActorRelation relationOf(Actor actor, LoanRequest loanRequest) {
 		Objects.requireNonNull(actor, "actor");
 		Objects.requireNonNull(loanRequest, "loanRequest");
-		RequestParties parties = new RequestParties(
+		return ActorRelationResolver.resolve(actor, partiesOf(loanRequest),
+				isFamilyOfRequester(actor.patronId(), loanRequest), isActorLibraryParticipating(actor));
+	}
+
+	/**
+	 * 책을 받으러 온 이용자가 이 요청에서 어느 쪽인지. 신청자 본인이나 가족이어야 대출받을 수 있다 (BR-16).
+	 */
+	public ActorRelation receiverRelationOf(Long receiverPatronId, LoanRequest loanRequest) {
+		Objects.requireNonNull(receiverPatronId, "receiverPatronId");
+		Objects.requireNonNull(loanRequest, "loanRequest");
+		return ActorRelationResolver.resolvePatron(receiverPatronId, partiesOf(loanRequest),
+				isFamilyOfRequester(receiverPatronId, loanRequest));
+	}
+
+	private RequestParties partiesOf(LoanRequest loanRequest) {
+		return new RequestParties(
 				loanRequest.getPatron().getId(),
 				loanRequest.getBorrowingLibrary().getId(),
 				loanRequest.getLendingLibrary().getId(),
 				loanRequest.getStatus(),
 				returnedLibraryIdOf(loanRequest));
-		return ActorRelationResolver.resolve(actor, parties,
-				isFamilyOfRequester(actor, loanRequest), isActorLibraryParticipating(actor));
 	}
 
 	/** 반납받은 도서관은 반납된 상태에서만 관계를 가르므로 그때만 읽는다 */
@@ -53,7 +66,7 @@ public class ActorRelationService {
 	}
 
 	/** 가족 그룹은 가족 단계에서 만든다. 그때까지는 가족인 사람이 없다 */
-	private boolean isFamilyOfRequester(Actor actor, LoanRequest loanRequest) {
+	private boolean isFamilyOfRequester(Long patronId, LoanRequest loanRequest) {
 		return false;
 	}
 

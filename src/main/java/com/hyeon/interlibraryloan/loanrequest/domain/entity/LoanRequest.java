@@ -5,6 +5,7 @@ import com.hyeon.interlibraryloan.book.domain.entity.Item;
 import com.hyeon.interlibraryloan.common.entity.BaseTimeEntity;
 import com.hyeon.interlibraryloan.library.domain.entity.Library;
 import com.hyeon.interlibraryloan.loanrequest.domain.exception.LoanRequestTransitionException;
+import com.hyeon.interlibraryloan.loanrequest.domain.exception.LoanRequestTransitionException.Rejection;
 import com.hyeon.interlibraryloan.loanrequest.domain.policy.LoanRequestStateMachine;
 import com.hyeon.interlibraryloan.loanrequest.domain.type.ActorRelation;
 import com.hyeon.interlibraryloan.loanrequest.domain.type.CancelReasonCode;
@@ -136,6 +137,33 @@ public class LoanRequest extends BaseTimeEntity {
 		Objects.requireNonNull(pickupDueDate, "pickupDueDate");
 		this.status = LoanRequestStateMachine.transit(status, LoanRequestAction.ARRIVE, relation);
 		this.pickupDueDate = pickupDueDate;
+	}
+
+	/**
+	 * 대출 처리. 요청관 사서가 도착한 책을 이용자에게 내줬다.
+	 *
+	 * @param receiver 책을 받는 사람이 이 요청에서 어느 쪽인지. 신청자 본인이나 가족이어야 한다 (BR-16)
+	 * @throws LoanRequestTransitionException 도착한 상태가 아니거나, 요청관 사서가 아니거나, 받을 수 없는 사람인 경우.
+	 *                                        이때 상태는 바뀌지 않는다
+	 */
+	public void checkOut(ActorRelation relation, ActorRelation receiver) {
+		this.status = LoanRequestStateMachine.checkOut(status, relation, receiver);
+	}
+
+	/**
+	 * 미수령 처리. 수령 기한이 지나도록 찾아가지 않았다. 수령 기한 당일까지는 처리할 수 없다.
+	 *
+	 * @throws LoanRequestTransitionException 도착한 상태가 아니거나, 시스템이나 요청관 사서가 아니거나,
+	 *                                        수령 기한이 아직 지나지 않은 경우. 이때 상태는 바뀌지 않는다
+	 */
+	public void expirePickup(ActorRelation relation, LocalDate today) {
+		Objects.requireNonNull(today, "today");
+		LoanRequestStatus next = LoanRequestStateMachine.transit(status, LoanRequestAction.EXPIRE_PICKUP, relation);
+		if (!today.isAfter(pickupDueDate)) {
+			throw new LoanRequestTransitionException(Rejection.PICKUP_DEADLINE_NOT_PASSED,
+					"수령 기한(" + pickupDueDate + ")이 지나야 미수령으로 처리할 수 있습니다");
+		}
+		this.status = next;
 	}
 
 	/**

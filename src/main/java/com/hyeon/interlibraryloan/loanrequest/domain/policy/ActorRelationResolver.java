@@ -27,13 +27,20 @@ public final class ActorRelationResolver {
 		Objects.requireNonNull(parties, "parties");
 		return switch (actor.type()) {
 			case SYSTEM -> ActorRelation.SYSTEM;
-			case PATRON -> patronRelation(actor, parties, familyOfRequester);
+			case PATRON -> resolvePatron(actor.patronId(), parties, familyOfRequester);
 			case LIBRARIAN -> librarianRelation(actor, parties, actorLibraryParticipating);
 		};
 	}
 
-	private static ActorRelation patronRelation(Actor actor, RequestParties parties, boolean familyOfRequester) {
-		if (Objects.equals(actor.patronId(), parties.requesterPatronId())) {
+	/**
+	 * 이용자 한 명이 이 요청에서 어느 쪽인지. 책을 받으러 온 사람처럼 행위자가 아닌 이용자에게도 쓴다.
+	 *
+	 * @param familyOfRequester 그 이용자가 신청자와 같은 가족 그룹의 활성 구성원인가
+	 */
+	public static ActorRelation resolvePatron(Long patronId, RequestParties parties, boolean familyOfRequester) {
+		Objects.requireNonNull(patronId, "patronId");
+		Objects.requireNonNull(parties, "parties");
+		if (Objects.equals(patronId, parties.requesterPatronId())) {
 			return ActorRelation.REQUESTER;
 		}
 		return familyOfRequester ? ActorRelation.FAMILY : ActorRelation.NONE;

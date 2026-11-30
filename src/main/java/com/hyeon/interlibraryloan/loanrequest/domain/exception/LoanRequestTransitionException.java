@@ -16,7 +16,9 @@ public class LoanRequestTransitionException extends RuntimeException {
 		/** 이 관계로는 고를 수 없는 취소 사유 */
 		CANCEL_REASON_NOT_ALLOWED,
 		/** 본인이나 가족이 아닌 사람에게 대출하려 함 */
-		INVALID_RECEIVER
+		INVALID_RECEIVER,
+		/** 수령 기한이 아직 지나지 않았는데 미수령으로 처리하려 함 */
+		PICKUP_DEADLINE_NOT_PASSED
 	}
 
 	private final Rejection rejection;
