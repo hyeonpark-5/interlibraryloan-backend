@@ -19,7 +19,8 @@ import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 /**
- * 취소 사유. 요청 id를 PK로 공유한다. 한 번 만들면 바꾸지 않는다.
+ * 취소 사유. 요청 id를 PK로 공유한다. 한 번 만들면 값을 바꾸지 않는다.
+ * 발송 불가 확인을 되돌릴 때(발송 재개)만 행을 지운다.
  * <p>
  * 발송 불가 확인 때(제공관 사유) 또는 바로 취소할 때 생긴다. 발송 불가 확인 뒤의 취소는 이 사유를 그대로 쓴다.
  * 누가 언제 했는지는 상태 이력의 MARK_UNFULFILLABLE, CANCEL 행에 있다.

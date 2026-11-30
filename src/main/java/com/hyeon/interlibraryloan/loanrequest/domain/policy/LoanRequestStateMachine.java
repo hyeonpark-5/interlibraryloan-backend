@@ -16,6 +16,7 @@ import static com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestActi
 import static com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestAction.MARK_UNFULFILLABLE;
 import static com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestAction.REPORT_LOST;
 import static com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestAction.REQUEST;
+import static com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestAction.RESUME;
 import static com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestAction.RETURN_SHIP;
 import static com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestAction.SHIP;
 import static com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestStatus.ARRIVED;
@@ -66,6 +67,7 @@ public final class LoanRequestStateMachine {
 			rule(REQUESTED, SHIP, SHIPPED, LENDING_LIBRARIAN),
 			rule(REQUESTED, MARK_UNFULFILLABLE, UNFULFILLABLE, LENDING_LIBRARIAN),
 			rule(REQUESTED, CANCEL, CANCELLED, REQUESTER, BORROWING_LIBRARIAN, LENDING_LIBRARIAN),
+			rule(UNFULFILLABLE, RESUME, REQUESTED, LENDING_LIBRARIAN),
 			rule(UNFULFILLABLE, CANCEL, CANCELLED, REQUESTER, BORROWING_LIBRARIAN, LENDING_LIBRARIAN),
 			rule(SHIPPED, ARRIVE, ARRIVED, BORROWING_LIBRARIAN),
 			rule(ARRIVED, CHECK_OUT, ON_LOAN, BORROWING_LIBRARIAN),

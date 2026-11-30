@@ -41,6 +41,7 @@
 | REQUESTED | CANCEL (PATRON_CANCEL) | CANCELLED | REQUESTER, BORROWING_LIBRARIAN |
 | REQUESTED | MARK_UNFULFILLABLE (NOT_ON_SHELF, DAMAGED, NON_CIRCULATING, OTHER) | UNFULFILLABLE | LENDING_LIBRARIAN |
 | REQUESTED | CANCEL (NOT_ON_SHELF, DAMAGED, NON_CIRCULATING, OTHER) | CANCELLED | LENDING_LIBRARIAN |
+| UNFULFILLABLE | RESUME (책을 다시 찾아 이용자와 협의한 뒤) | REQUESTED | LENDING_LIBRARIAN |
 | UNFULFILLABLE | CANCEL (발송 불가 확인 때 기록한 사유) | CANCELLED | REQUESTER, BORROWING_LIBRARIAN, LENDING_LIBRARIAN |
 | SHIPPED | ARRIVE | ARRIVED | BORROWING_LIBRARIAN |
 | ARRIVED | CHECK_OUT (수령자는 본인 또는 가족) | ON_LOAN | BORROWING_LIBRARIAN |
@@ -58,7 +59,7 @@
 - 발송 불가 확인만 한 동안에는 자료가 배정된(RESERVED) 채로 남는다. 자료는 취소될 때 사유에 따라 처리한다
 - 발송 불가 확인 뒤의 취소는 요청에 담긴 사유를 쓰지 않고 확인 때 기록한 사유를 쓴다. 이용자는 사유를 고르지 않는다
 - MARK_UNFULFILLABLE과 CANCEL의 상태 이력에는 사유 코드를 note에 남긴다. 도서관 간 메모는 취소 사유 행에만 둔다 (BR-06)
-- 발송 불가 확인 후 책을 다시 찾았을 때 발송으로 되돌리는 전환은 아직 없다. 책을 찾으면 이용자와 협의해 발송할 수 있다는 답을 받았으므로, 제공관 사서의 발송 재개(RESUME)를 추가할 예정이다
+- 발송 재개: 발송 불가 확인 후 이용자가 취소하기 전에 책을 다시 찾으면, 제공관 사서가 이용자와 협의한 뒤 발송 대기로 되돌린다(RESUME). 기록해 둔 발송 불가 사유 행은 지우고, 확인했다가 되돌린 사실은 상태 이력에 남는다. 자료는 계속 배정된 상태라 손대지 않는다. 발송 불가 확인 상태에서 바로 발송할 수는 없고, 되돌린 뒤 보통의 발송을 한다
 - 표에 없는 전환은 모두 거부한다
 - 승인, 수락, 거절 단계는 없다 (BR-03). 연장도 없다 (BR-10)
 - 책이 이용자 쪽에 있는 구간은 요청관 사서, 서가와 배송 출발점 쪽은 제공관 사서가 처리한다

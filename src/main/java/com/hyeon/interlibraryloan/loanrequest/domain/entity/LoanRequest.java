@@ -8,6 +8,7 @@ import com.hyeon.interlibraryloan.loanrequest.domain.exception.LoanRequestTransi
 import com.hyeon.interlibraryloan.loanrequest.domain.policy.LoanRequestStateMachine;
 import com.hyeon.interlibraryloan.loanrequest.domain.type.ActorRelation;
 import com.hyeon.interlibraryloan.loanrequest.domain.type.CancelReasonCode;
+import com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestAction;
 import com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestStatus;
 import com.hyeon.interlibraryloan.member.domain.entity.Patron;
 import jakarta.persistence.Column;
@@ -114,6 +115,15 @@ public class LoanRequest extends BaseTimeEntity {
 	 */
 	public void markUnfulfillable(CancelReasonCode reason, ActorRelation relation) {
 		this.status = LoanRequestStateMachine.markUnfulfillable(status, reason, relation);
+	}
+
+	/**
+	 * 발송 재개. 발송 불가로 확인했던 책을 다시 찾아 발송 대기로 되돌린다.
+	 *
+	 * @throws LoanRequestTransitionException 발송 불가 확인 상태가 아니거나 제공관 사서가 아닌 경우. 이때 상태는 바뀌지 않는다
+	 */
+	public void resume(ActorRelation relation) {
+		this.status = LoanRequestStateMachine.transit(status, LoanRequestAction.RESUME, relation);
 	}
 
 	/**

@@ -51,7 +51,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 발송 전 흐름. 강남도서관(MA) 이용자가 정독도서관(MT) 책을 신청해 둔 상태에서 시작한다.
+ * 발송 전 흐름(취소, 발송 불가 확인, 발송 재개). 강남도서관(MA) 이용자가 정독도서관(MT) 책을 신청해 둔 상태에서 시작한다.
  * 강동도서관(MB)은 이 요청과 상관없는 도서관이다.
  */
 @SpringBootTest
@@ -439,6 +439,98 @@ class LoanRequestCancelServiceTest {
 			assertRejected(() -> service.cancel(CancelLoanCommand.withRecordedReason(requestId), otherLibrarian),
 					Rejection.NOT_PERMITTED);
 			assertNothingChanged(LoanRequestStatus.UNFULFILLABLE, 2);
+		}
+	}
+
+	@Nested
+	@DisplayName("발송 재개")
+	class Resume {
+
+		@BeforeEach
+		void markFirst() {
+			markUnfulfillable(CancelReasonCode.NOT_ON_SHELF, "서가에 없음", lendingLibrarian);
+		}
+
+		@Test
+		@DisplayName("책을 다시 찾으면 제공관 사서가 발송 대기로 되돌리고, 기록해 둔 발송 불가 사유는 지워진다")
+		void lendingLibrarianResumes() {
+			// when
+			service.resume(requestId, lendingLibrarian);
+			flushAndClear();
+
+			// then
+			assertThat(status()).isEqualTo(LoanRequestStatus.REQUESTED);
+			assertThat(reloadedItem().getStatus()).isEqualTo(ItemStatus.RESERVED);
+			assertThat(cancellationRepository.findById(requestId)).isEmpty();
+			assertThat(history()).extracting(LoanRequestHistory::getAction).containsExactly(
+					LoanRequestAction.REQUEST, LoanRequestAction.MARK_UNFULFILLABLE, LoanRequestAction.RESUME);
+			assertThat(history()).last().satisfies(row -> {
+				assertThat(row.getFromStatus()).isEqualTo(LoanRequestStatus.UNFULFILLABLE);
+				assertThat(row.getToStatus()).isEqualTo(LoanRequestStatus.REQUESTED);
+				assertThat(row.getActorType()).isEqualTo(ActorType.LIBRARIAN);
+				assertThat(row.getActorUser().getId()).isEqualTo(lendingLibrarian.userId());
+				assertThat(row.getNote()).isNull();
+			});
+		}
+
+		@Test
+		@DisplayName("되돌린 뒤 이용자가 취소하면 보통의 이용자 취소로 처리되어 자료는 서가로 돌아간다")
+		void cancelAfterResumeIsOrdinaryCancel() {
+			// given
+			service.resume(requestId, lendingLibrarian);
+
+			// when
+			cancel(CancelReasonCode.PATRON_CANCEL, null, requester);
+			flushAndClear();
+
+			// then: 지워진 발송 불가 사유가 되살아나지 않는다
+			assertThat(status()).isEqualTo(LoanRequestStatus.CANCELLED);
+			assertThat(reloadedItem().getStatus()).isEqualTo(ItemStatus.AVAILABLE);
+			assertThat(cancellationRepository.findById(requestId).orElseThrow().getCancelReason().getCode())
+					.isEqualTo("PATRON_CANCEL");
+		}
+
+		@Test
+		@DisplayName("되돌린 뒤 다른 문제를 발견하면 새 사유로 다시 발송 불가를 확인할 수 있다")
+		void canMarkAgainWithAnotherReason() {
+			// given
+			service.resume(requestId, lendingLibrarian);
+			flushAndClear();
+
+			// when
+			markUnfulfillable(CancelReasonCode.DAMAGED, "표지 찢어짐", lendingLibrarian);
+			flushAndClear();
+
+			// then
+			assertThat(status()).isEqualTo(LoanRequestStatus.UNFULFILLABLE);
+			LoanRequestCancellation recorded = cancellationRepository.findById(requestId).orElseThrow();
+			assertThat(recorded.getCancelReason().getCode()).isEqualTo("DAMAGED");
+			assertThat(recorded.getMemo()).isEqualTo("표지 찢어짐");
+		}
+
+		@Test
+		@DisplayName("제공관 사서만 발송을 재개할 수 있다")
+		void onlyLendingLibrarian() {
+			assertRejected(() -> service.resume(requestId, requester), Rejection.NOT_PERMITTED);
+			assertRejected(() -> service.resume(requestId, borrowingLibrarian), Rejection.NOT_PERMITTED);
+			assertRejected(() -> service.resume(requestId, otherLibrarian), Rejection.NOT_PERMITTED);
+			assertNothingChanged(LoanRequestStatus.UNFULFILLABLE, 2);
+			assertThat(cancellationRepository.findById(requestId)).isPresent();
+		}
+
+		@Test
+		@DisplayName("발송 불가를 확인한 요청만 되돌릴 수 있다")
+		void onlyFromUnfulfillable() {
+			service.resume(requestId, lendingLibrarian);
+
+			assertRejected(() -> service.resume(requestId, lendingLibrarian), Rejection.INVALID_STATE);
+		}
+
+		@Test
+		@DisplayName("없는 요청은 되돌릴 수 없다")
+		void unknownRequest() {
+			assertThatThrownBy(() -> service.resume(-1L, lendingLibrarian))
+					.isInstanceOf(NoSuchElementException.class);
 		}
 	}
 }

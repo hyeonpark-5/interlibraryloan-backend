@@ -17,6 +17,7 @@ import static com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestActi
 import static com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestAction.MARK_UNFULFILLABLE;
 import static com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestAction.REPORT_LOST;
 import static com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestAction.REQUEST;
+import static com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestAction.RESUME;
 import static com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestAction.RETURN_SHIP;
 import static com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestAction.SHIP;
 import static com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestStatus.ARRIVED;
@@ -63,6 +64,7 @@ class LoanRequestStateMachineTest {
 			Map.entry("REQUESTED:SHIP", EnumSet.of(LENDING_LIBRARIAN)),
 			Map.entry("REQUESTED:MARK_UNFULFILLABLE", EnumSet.of(LENDING_LIBRARIAN)),
 			Map.entry("REQUESTED:CANCEL", EnumSet.of(REQUESTER, BORROWING_LIBRARIAN, LENDING_LIBRARIAN)),
+			Map.entry("UNFULFILLABLE:RESUME", EnumSet.of(LENDING_LIBRARIAN)),
 			Map.entry("UNFULFILLABLE:CANCEL", EnumSet.of(REQUESTER, BORROWING_LIBRARIAN, LENDING_LIBRARIAN)),
 			Map.entry("SHIPPED:ARRIVE", EnumSet.of(BORROWING_LIBRARIAN)),
 			Map.entry("ARRIVED:CHECK_OUT", EnumSet.of(BORROWING_LIBRARIAN)),
@@ -74,17 +76,18 @@ class LoanRequestStateMachineTest {
 			Map.entry("RETURN_SHIPPED:COMPLETE", EnumSet.of(LENDING_LIBRARIAN)));
 
 	/** 각 행동을 시도할 때 쓸, 그 행동이 허용된 관계 하나. 상태만 틀리게 만들기 위해 쓴다. */
-	private static final Map<LoanRequestAction, ActorRelation> PERMITTED_RELATION = Map.of(
-			SHIP, LENDING_LIBRARIAN,
-			MARK_UNFULFILLABLE, LENDING_LIBRARIAN,
-			CANCEL, REQUESTER,
-			ARRIVE, BORROWING_LIBRARIAN,
-			CHECK_OUT, BORROWING_LIBRARIAN,
-			EXPIRE_PICKUP, SYSTEM,
-			CHECK_IN, BORROWING_LIBRARIAN,
-			REPORT_LOST, BORROWING_LIBRARIAN,
-			RETURN_SHIP, BORROWING_LIBRARIAN,
-			COMPLETE, LENDING_LIBRARIAN);
+	private static final Map<LoanRequestAction, ActorRelation> PERMITTED_RELATION = Map.ofEntries(
+			Map.entry(SHIP, LENDING_LIBRARIAN),
+			Map.entry(MARK_UNFULFILLABLE, LENDING_LIBRARIAN),
+			Map.entry(RESUME, LENDING_LIBRARIAN),
+			Map.entry(CANCEL, REQUESTER),
+			Map.entry(ARRIVE, BORROWING_LIBRARIAN),
+			Map.entry(CHECK_OUT, BORROWING_LIBRARIAN),
+			Map.entry(EXPIRE_PICKUP, SYSTEM),
+			Map.entry(CHECK_IN, BORROWING_LIBRARIAN),
+			Map.entry(REPORT_LOST, BORROWING_LIBRARIAN),
+			Map.entry(RETURN_SHIP, BORROWING_LIBRARIAN),
+			Map.entry(COMPLETE, LENDING_LIBRARIAN));
 
 	/** 테스트용으로 행동 종류에 맞는 메서드를 부른다. */
 	private static LoanRequestStatus attempt(LoanRequestStatus from, LoanRequestAction action, ActorRelation relation) {
@@ -130,6 +133,7 @@ class LoanRequestStateMachineTest {
 		@ParameterizedTest(name = "{0} --{1} by {2}--> {3}")
 		@CsvSource({
 				"REQUESTED,      SHIP,          LENDING_LIBRARIAN,   SHIPPED",
+				"UNFULFILLABLE,  RESUME,        LENDING_LIBRARIAN,   REQUESTED",
 				"SHIPPED,        ARRIVE,        BORROWING_LIBRARIAN, ARRIVED",
 				"ARRIVED,        EXPIRE_PICKUP, SYSTEM,              UNCLAIMED",
 				"ARRIVED,        EXPIRE_PICKUP, BORROWING_LIBRARIAN, UNCLAIMED",
@@ -223,9 +227,9 @@ class LoanRequestStateMachineTest {
 		}
 
 		@Test
-		@DisplayName("금지 조합 수는 상태 11개 x 행동 10개 - 허용 12개 = 98개다")
+		@DisplayName("금지 조합 수는 상태 11개 x 행동 11개 - 허용 13개 = 108개다")
 		void forbiddenPairCount() {
-			assertThat(forbiddenPairs()).hasSize(98);
+			assertThat(forbiddenPairs()).hasSize(108);
 		}
 
 		@Test
@@ -383,12 +387,21 @@ class LoanRequestStateMachineTest {
 		}
 
 		@Test
-		@DisplayName("발송 불가 확인된 요청은 취소만 할 수 있고, 다시 발송할 수는 없다")
+		@DisplayName("발송 불가 확인된 요청은 신청자와 요청관 사서가 취소만 할 수 있고, 제공관 사서는 취소하거나 발송을 재개할 수 있다")
 		void unfulfillable() {
-			for (ActorRelation relation : List.of(REQUESTER, BORROWING_LIBRARIAN, LENDING_LIBRARIAN)) {
+			for (ActorRelation relation : List.of(REQUESTER, BORROWING_LIBRARIAN)) {
 				assertThat(LoanRequestStateMachine.availableActions(UNFULFILLABLE, relation)).containsExactly(CANCEL);
 			}
+			assertThat(LoanRequestStateMachine.availableActions(UNFULFILLABLE, LENDING_LIBRARIAN))
+					.containsExactlyInAnyOrder(CANCEL, RESUME);
 			assertThat(LoanRequestStateMachine.availableActions(UNFULFILLABLE, SYSTEM)).isEmpty();
+		}
+
+		@Test
+		@DisplayName("발송 불가 확인된 요청은 바로 발송할 수 없다. 발송을 재개해 발송 대기로 되돌린 뒤에 발송한다")
+		void cannotShipWhileUnfulfillable() {
+			assertRejected(() -> LoanRequestStateMachine.transit(UNFULFILLABLE, SHIP, LENDING_LIBRARIAN),
+					Rejection.INVALID_STATE);
 		}
 
 		@Test

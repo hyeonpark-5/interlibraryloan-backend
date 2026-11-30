@@ -10,6 +10,8 @@ public enum LoanRequestAction {
 	SHIP,
 	/** 발송 불가 확인. 제공관이 사유를 기록하고 이용자의 취소를 기다린다 */
 	MARK_UNFULFILLABLE,
+	/** 발송 재개. 발송 불가로 확인했던 책을 다시 찾아, 이용자와 협의해 발송 대기로 되돌린다 */
+	RESUME,
 	/** 취소 (이용자 취소, 발송 불가) */
 	CANCEL,
 	/** 도착 확인 */

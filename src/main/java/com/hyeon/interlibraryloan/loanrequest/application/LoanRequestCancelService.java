@@ -22,7 +22,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 발송 전 흐름. 취소와 발송 불가 확인.
+ * 발송 전 흐름. 취소, 발송 불가 확인, 발송 재개.
  * <p>
  * 요청 행을 먼저 잠근다. 이용자의 취소와 사서의 발송이 동시에 들어와도 한 줄로 서서,
  * 뒤에 온 쪽은 바뀐 상태를 보고 상태머신에서 거부된다.
@@ -62,6 +62,27 @@ public class LoanRequestCancelService {
 		cancellationRepository.save(cancellation);
 		historyRecorder.record(loanRequest, from, LoanRequestAction.MARK_UNFULFILLABLE, actor,
 				command.reason().name(), clock.instant());
+	}
+
+	/**
+	 * 발송 재개. 발송 불가로 확인했던 책을 다시 찾았을 때, 이용자와 협의한 뒤 발송 대기로 되돌린다.
+	 * 기록해 둔 발송 불가 사유는 지운다. 확인했다가 되돌린 사실은 상태 이력에 남는다.
+	 * 자료는 그동안 배정된 채로 있었으므로 손대지 않는다.
+	 *
+	 * @throws LoanRequestTransitionException 제공관 사서가 아니거나 발송 불가 확인 상태가 아닌 경우
+	 * @throws NoSuchElementException         요청이 없는 경우
+	 */
+	@Transactional
+	public void resume(Long loanRequestId, Actor actor) {
+		Objects.requireNonNull(loanRequestId, "loanRequestId");
+		Objects.requireNonNull(actor, "actor");
+		LoanRequest loanRequest = lock(loanRequestId);
+		ActorRelation relation = actorRelationService.relationOf(actor, loanRequest);
+		LoanRequestStatus from = loanRequest.getStatus();
+
+		loanRequest.resume(relation);
+		cancellationRepository.deleteById(loanRequest.getId());
+		historyRecorder.record(loanRequest, from, LoanRequestAction.RESUME, actor, null, clock.instant());
 	}
 
 	/**
