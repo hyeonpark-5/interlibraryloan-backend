@@ -118,6 +118,27 @@ public class LoanRequest extends BaseTimeEntity {
 	}
 
 	/**
+	 * 발송. 제공관 사서가 책을 요청관으로 보냈다.
+	 *
+	 * @throws LoanRequestTransitionException 발송 대기 상태가 아니거나 제공관 사서가 아닌 경우. 이때 상태는 바뀌지 않는다
+	 */
+	public void ship(ActorRelation relation) {
+		this.status = LoanRequestStateMachine.transit(status, LoanRequestAction.SHIP, relation);
+	}
+
+	/**
+	 * 도착 확인. 요청관 사서가 책을 받았다. 수령 기한은 이때 정해지고 이후 바뀌지 않는다.
+	 *
+	 * @param pickupDueDate 이용자가 찾아가야 하는 마지막 날. 도착 시점의 정책과 달력으로 계산한 값
+	 * @throws LoanRequestTransitionException 발송된 상태가 아니거나 요청관 사서가 아닌 경우. 이때 상태는 바뀌지 않는다
+	 */
+	public void arrive(ActorRelation relation, LocalDate pickupDueDate) {
+		Objects.requireNonNull(pickupDueDate, "pickupDueDate");
+		this.status = LoanRequestStateMachine.transit(status, LoanRequestAction.ARRIVE, relation);
+		this.pickupDueDate = pickupDueDate;
+	}
+
+	/**
 	 * 발송 재개. 발송 불가로 확인했던 책을 다시 찾아 발송 대기로 되돌린다.
 	 *
 	 * @throws LoanRequestTransitionException 발송 불가 확인 상태가 아니거나 제공관 사서가 아닌 경우. 이때 상태는 바뀌지 않는다
