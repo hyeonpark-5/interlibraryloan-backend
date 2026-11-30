@@ -5,6 +5,8 @@ import com.hyeon.interlibraryloan.loanrequest.domain.type.LoanRequestStatus;
 import jakarta.persistence.LockModeType;
 import java.util.Collection;
 import java.util.Optional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -20,6 +22,34 @@ public interface LoanRequestRepository extends JpaRepository<LoanRequest, Long> 
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select r from LoanRequest r where r.id = :id")
 	Optional<LoanRequest> findByIdForUpdate(Long id);
+
+	/**
+	 * 조회용. 요청을 서지, 제공관, 요청관과 함께 한 쿼리로 읽는다.
+	 * 따로 읽으면 응답을 만들 때 연관마다 쿼리가 한 번씩 더 나간다.
+	 */
+	@Query("""
+			select r from LoanRequest r
+			join fetch r.bibRecord
+			join fetch r.lendingLibrary
+			join fetch r.borrowingLibrary
+			where r.id = :id
+			""")
+	Optional<LoanRequest> findWithBookAndLibrariesById(Long id);
+
+	/**
+	 * 이용자의 요청 목록 한 쪽. 서지, 제공관, 요청관을 함께 읽는다.
+	 * 모두 요청 하나에 하나씩 붙는 연관이라 함께 읽어도 행이 늘지 않아서 쪽 나누기와 같이 쓸 수 있다.
+	 */
+	@Query(value = """
+			select r from LoanRequest r
+			join fetch r.bibRecord
+			join fetch r.lendingLibrary
+			join fetch r.borrowingLibrary
+			where r.patron.id = :patronId and r.status in :statuses
+			""",
+			countQuery = "select count(r) from LoanRequest r where r.patron.id = :patronId and r.status in :statuses")
+	Page<LoanRequest> findPageByPatronIdAndStatusIn(Long patronId, Collection<LoanRequestStatus> statuses,
+			Pageable pageable);
 
 	/** 이 상태들 중 하나인 이용자의 요청 수. 진행 중 한도에 쓴다 */
 	long countByPatronIdAndStatusIn(Long patronId, Collection<LoanRequestStatus> statuses);

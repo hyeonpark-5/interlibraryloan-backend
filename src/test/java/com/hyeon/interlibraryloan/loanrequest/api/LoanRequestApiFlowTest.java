@@ -3,6 +3,7 @@ package com.hyeon.interlibraryloan.loanrequest.api;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.matchesPattern;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -172,6 +173,11 @@ class LoanRequestApiFlowTest {
 		return ((Number) JsonPath.read(body, "$.loanRequestId")).longValue();
 	}
 
+	/** 이용자가 자기 신청 상세를 조회한다 */
+	private ResultActions patronDetail(long requestId) throws Exception {
+		return mockMvc.perform(get("/api/patron/loan-requests/" + requestId).header("X-User-Id", requester));
+	}
+
 	/** 사서 행동 주소 */
 	private static String staff(long requestId, String action) {
 		return "/api/staff/loan-requests/" + requestId + "/" + action;
@@ -201,6 +207,10 @@ class LoanRequestApiFlowTest {
 		// 1. 이용자가 신청한다
 		long id = request();
 		assertState(id, "REQUESTED", "RESERVED");
+		patronDetail(id)
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.stage.code").value("PREPARING_SHIPMENT"))
+				.andExpect(jsonPath("$.cancellable").value(true));
 
 		// 2. 제공관 사서가 발송한다
 		send(lendingLibrarian, staff(id, "ship"), "{\"trackingNo\": \"T-1\", \"conditionNote\": \"양호\"}")
@@ -219,6 +229,10 @@ class LoanRequestApiFlowTest {
 		assertState(id, "ON_LOAN", "LENT_OUT");
 		assertThat(jdbcTemplate.queryForObject("select due_date from loan where loan_request_id = ?",
 				LocalDate.class, id)).isEqualTo(LocalDate.of(2098, 6, 16));
+		patronDetail(id)
+				.andExpect(jsonPath("$.stage.code").value("ON_LOAN"))
+				.andExpect(jsonPath("$.dueDate").value("2098-06-16"))
+				.andExpect(jsonPath("$.cancellable").value(false));
 
 		// 5. 요청관에서 반납받는다
 		send(borrowingLibrarian, staff(id, "check-in"), null).andExpect(status().isNoContent());
@@ -232,6 +246,15 @@ class LoanRequestApiFlowTest {
 		send(lendingLibrarian, staff(id, "complete"), "{\"inspection\": \"NORMAL\"}")
 				.andExpect(status().isNoContent());
 		assertState(id, "COMPLETED", "AVAILABLE");
+
+		// 이용자에게는 반납 완료로 보이고, 내 신청 목록의 지난 것에 나온다
+		patronDetail(id).andExpect(jsonPath("$.stage.label").value("반납 완료"));
+		mockMvc.perform(get("/api/patron/loan-requests?scope=PAST").header("X-User-Id", requester))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.totalElements").value(1))
+				.andExpect(jsonPath("$.items[0].loanRequestId").value(id));
+		mockMvc.perform(get("/api/patron/loan-requests/" + id).header("X-User-Id", otherPatron))
+				.andExpect(status().isNotFound());
 
 		// 이력이 행동마다 한 줄씩, 배송이 발송과 회송 한 건씩 남고 둘 다 도착 처리됐다
 		assertThat(historyActions(id)).containsExactly(

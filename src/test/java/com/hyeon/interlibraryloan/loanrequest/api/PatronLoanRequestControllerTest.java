@@ -5,6 +5,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -19,20 +20,32 @@ import com.hyeon.interlibraryloan.loanrequest.application.LoanRequestCancelServi
 import com.hyeon.interlibraryloan.loanrequest.application.LoanRequestService;
 import com.hyeon.interlibraryloan.loanrequest.application.RequestLoanCommand;
 import com.hyeon.interlibraryloan.loanrequest.application.RequestedLoan;
+import com.hyeon.interlibraryloan.loanrequest.application.query.LoanRequestQueryService;
+import com.hyeon.interlibraryloan.loanrequest.application.query.PatronLoanRequestDetail;
+import com.hyeon.interlibraryloan.loanrequest.application.query.PatronLoanRequestSummary;
+import com.hyeon.interlibraryloan.loanrequest.application.query.PatronRequestScope;
+import com.hyeon.interlibraryloan.loanrequest.application.query.StageView;
 import com.hyeon.interlibraryloan.loanrequest.domain.exception.LoanRequestBlockedException;
-import com.hyeon.interlibraryloan.loanrequest.domain.exception.LoanRequestTransitionException;
 import com.hyeon.interlibraryloan.loanrequest.domain.exception.LoanRequestTransitionException.Rejection;
+import com.hyeon.interlibraryloan.loanrequest.domain.exception.LoanRequestTransitionException;
 import com.hyeon.interlibraryloan.loanrequest.domain.type.CancelReasonCode;
 import com.hyeon.interlibraryloan.loanrequest.domain.type.RequestBlockReason;
 import com.hyeon.interlibraryloan.loanrequest.domain.vo.RequestNo;
 import com.hyeon.interlibraryloan.member.application.ActorLookupService;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -59,6 +72,9 @@ class PatronLoanRequestControllerTest {
 
 	@MockitoBean
 	LoanRequestCancelService loanRequestCancelService;
+
+	@MockitoBean
+	LoanRequestQueryService loanRequestQueryService;
 
 	@MockitoBean
 	ActorLookupService actorLookupService;
@@ -213,6 +229,120 @@ class PatronLoanRequestControllerTest {
 					.andExpect(status().isBadRequest())
 					.andExpect(jsonPath("$.code").value("INVALID_INPUT"));
 			verifyNoInteractions(loanRequestCancelService);
+		}
+	}
+
+	@Nested
+	@DisplayName("내 신청 상세 GET /api/patron/loan-requests/{id}")
+	class Detail {
+
+		@Test
+		@DisplayName("표시 단계, 책, 도서관, 기한, 취소 가능 여부를 돌려준다")
+		void detail() throws Exception {
+			// given
+			given(loanRequestQueryService.patronDetail(7L, PATRON)).willReturn(new PatronLoanRequestDetail(
+					7L, "LR-20261130-000001", new StageView("READY_FOR_PICKUP", "수령 대기"),
+					new PatronLoanRequestDetail.Book("합성 도서 01", null, "합성 저자 01", "합성 출판사", (short) 2020),
+					"강동도서관", "강남도서관", Instant.parse("2026-11-30T01:00:00Z"),
+					LocalDate.of(2026, 12, 8), null, null, false));
+
+			// when, then
+			mockMvc.perform(get("/api/patron/loan-requests/7").header(HEADER, USER_ID))
+					.andExpect(status().isOk())
+					.andExpect(jsonPath("$.loanRequestId").value(7))
+					.andExpect(jsonPath("$.requestNo").value("LR-20261130-000001"))
+					.andExpect(jsonPath("$.stage.code").value("READY_FOR_PICKUP"))
+					.andExpect(jsonPath("$.stage.label").value("수령 대기"))
+					.andExpect(jsonPath("$.book.title").value("합성 도서 01"))
+					.andExpect(jsonPath("$.book.publishedYear").value(2020))
+					.andExpect(jsonPath("$.lendingLibraryName").value("강동도서관"))
+					.andExpect(jsonPath("$.pickupLibraryName").value("강남도서관"))
+					.andExpect(jsonPath("$.requestedAt").value("2026-11-30T01:00:00Z"))
+					.andExpect(jsonPath("$.pickupDueDate").value("2026-12-08"))
+					.andExpect(jsonPath("$.cancellable").value(false))
+					// 내부 상태 이름은 응답에 없다
+					.andExpect(jsonPath("$.status").doesNotExist());
+		}
+
+		@Test
+		@DisplayName("없거나 남의 신청이면 404로 응답한다")
+		void notFound() throws Exception {
+			// given
+			given(loanRequestQueryService.patronDetail(any(), any()))
+					.willThrow(new NotFoundException(ErrorCode.LOAN_REQUEST_NOT_FOUND, "요청이 없습니다: 7"));
+
+			// when, then
+			mockMvc.perform(get("/api/patron/loan-requests/7").header(HEADER, USER_ID))
+					.andExpect(status().isNotFound())
+					.andExpect(jsonPath("$.code").value("LOAN_REQUEST_NOT_FOUND"));
+		}
+
+		@Test
+		@DisplayName("누가 요청했는지 알 수 없으면 401로 응답한다")
+		void unauthenticated() throws Exception {
+			mockMvc.perform(get("/api/patron/loan-requests/7"))
+					.andExpect(status().isUnauthorized())
+					.andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+			verifyNoInteractions(loanRequestQueryService);
+		}
+	}
+
+	@Nested
+	@DisplayName("내 신청 목록 GET /api/patron/loan-requests")
+	class ListRequests {
+
+		private PatronLoanRequestSummary summary(long id) {
+			return new PatronLoanRequestSummary(id, "LR-20261130-00000" + id, new StageView("ON_LOAN", "대출 중"),
+					"합성 도서 0" + id, "합성 저자", "강동도서관", Instant.parse("2026-11-30T01:00:00Z"),
+					null, LocalDate.of(2026, 12, 15));
+		}
+
+		@Test
+		@DisplayName("조건을 주지 않으면 전체를 첫 쪽 20건으로 조회하고, 항목과 쪽 정보를 돌려준다")
+		void defaults() throws Exception {
+			// given
+			given(loanRequestQueryService.patronList(PatronRequestScope.ALL, 0, 20, PATRON))
+					.willReturn(new PageImpl<>(List.of(summary(2), summary(1)), PageRequest.of(0, 20), 2));
+
+			// when, then
+			mockMvc.perform(get("/api/patron/loan-requests").header(HEADER, USER_ID))
+					.andExpect(status().isOk())
+					.andExpect(jsonPath("$.items.length()").value(2))
+					.andExpect(jsonPath("$.items[0].loanRequestId").value(2))
+					.andExpect(jsonPath("$.items[0].stage.code").value("ON_LOAN"))
+					.andExpect(jsonPath("$.items[0].title").value("합성 도서 02"))
+					.andExpect(jsonPath("$.items[0].dueDate").value("2026-12-15"))
+					.andExpect(jsonPath("$.page").value(0))
+					.andExpect(jsonPath("$.size").value(20))
+					.andExpect(jsonPath("$.totalElements").value(2))
+					.andExpect(jsonPath("$.totalPages").value(1))
+					.andExpect(jsonPath("$.hasNext").value(false));
+		}
+
+		@Test
+		@DisplayName("범위와 쪽 번호, 쪽 크기를 그대로 서비스에 넘긴다")
+		void params() throws Exception {
+			// given
+			given(loanRequestQueryService.patronList(PatronRequestScope.PAST, 2, 5, PATRON))
+					.willReturn(new PageImpl<>(List.of(summary(1)), PageRequest.of(2, 5), 11));
+
+			// when, then
+			mockMvc.perform(get("/api/patron/loan-requests?scope=PAST&page=2&size=5").header(HEADER, USER_ID))
+					.andExpect(status().isOk())
+					.andExpect(jsonPath("$.page").value(2))
+					.andExpect(jsonPath("$.size").value(5))
+					.andExpect(jsonPath("$.totalElements").value(11))
+					.andExpect(jsonPath("$.totalPages").value(3));
+		}
+
+		@ParameterizedTest
+		@ValueSource(strings = {"scope=DONE", "page=-1", "size=0", "size=101", "page=abc"})
+		@DisplayName("범위, 쪽 번호, 쪽 크기가 올바르지 않으면 400으로 응답하고 서비스를 부르지 않는다")
+		void invalidParams(String query) throws Exception {
+			mockMvc.perform(get("/api/patron/loan-requests?" + query).header(HEADER, USER_ID))
+					.andExpect(status().isBadRequest())
+					.andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+			verifyNoInteractions(loanRequestQueryService);
 		}
 	}
 }
