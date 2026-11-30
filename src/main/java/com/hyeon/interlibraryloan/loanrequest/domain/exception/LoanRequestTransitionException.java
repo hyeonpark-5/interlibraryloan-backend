@@ -18,7 +18,9 @@ public class LoanRequestTransitionException extends RuntimeException {
 		/** 본인이나 가족이 아닌 사람에게 대출하려 함 */
 		INVALID_RECEIVER,
 		/** 수령 기한이 아직 지나지 않았는데 미수령으로 처리하려 함 */
-		PICKUP_DEADLINE_NOT_PASSED
+		PICKUP_DEADLINE_NOT_PASSED,
+		/** 부록이 딸린 책인데 부록이 함께 돌아왔는지 확인하지 않고 반납받으려 함 */
+		ACCESSORY_NOT_CONFIRMED
 	}
 
 	private final Rejection rejection;

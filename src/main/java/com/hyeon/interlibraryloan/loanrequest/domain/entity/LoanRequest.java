@@ -167,6 +167,32 @@ public class LoanRequest extends BaseTimeEntity {
 	}
 
 	/**
+	 * 반납. 참여 도서관 어디서나 받는다. 제공관에서 받으면 회송 없이 바로 완료되고, 다른 곳이면 회송을 기다린다.
+	 * 부록이 딸린 책은 부록이 함께 돌아온 것을 확인해야 받을 수 있다.
+	 *
+	 * @param accessoryConfirmed 사서가 부록이 함께 돌아온 것을 확인했는가. 부록이 없는 책이면 보지 않는다
+	 * @throws LoanRequestTransitionException 대출 중이 아니거나, 반납받을 수 없는 관계이거나, 부록을 확인하지 않은 경우.
+	 *                                        이때 상태는 바뀌지 않는다
+	 */
+	public void checkIn(ActorRelation relation, boolean accessoryConfirmed) {
+		LoanRequestStatus next = LoanRequestStateMachine.checkIn(status, relation);
+		if (item.hasAccessory() && !accessoryConfirmed) {
+			throw new LoanRequestTransitionException(Rejection.ACCESSORY_NOT_CONFIRMED,
+					"부록(" + item.getAccessoryNote() + ")이 함께 돌아왔는지 확인해야 반납받을 수 있습니다");
+		}
+		this.status = next;
+	}
+
+	/**
+	 * 분실 처리. 대출 중인 책을 잃어버렸다.
+	 *
+	 * @throws LoanRequestTransitionException 대출 중이 아니거나 요청관 사서가 아닌 경우. 이때 상태는 바뀌지 않는다
+	 */
+	public void reportLost(ActorRelation relation) {
+		this.status = LoanRequestStateMachine.transit(status, LoanRequestAction.REPORT_LOST, relation);
+	}
+
+	/**
 	 * 발송 재개. 발송 불가로 확인했던 책을 다시 찾아 발송 대기로 되돌린다.
 	 *
 	 * @throws LoanRequestTransitionException 발송 불가 확인 상태가 아니거나 제공관 사서가 아닌 경우. 이때 상태는 바뀌지 않는다

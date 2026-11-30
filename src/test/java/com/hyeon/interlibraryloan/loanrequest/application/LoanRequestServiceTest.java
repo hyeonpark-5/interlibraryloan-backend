@@ -38,6 +38,8 @@ import com.hyeon.interlibraryloan.member.domain.repository.AppUserRepository;
 import com.hyeon.interlibraryloan.member.domain.repository.PatronRepository;
 import com.hyeon.interlibraryloan.member.domain.type.UserRole;
 import jakarta.persistence.EntityManager;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Set;
@@ -127,6 +129,18 @@ class LoanRequestServiceTest {
 	private Item itemAt(Library library, String isbn, String barcode) {
 		BibRecord other = bibRecordRepository.save(BookFixtures.bibRecord(isbn));
 		return itemRepository.save(BookFixtures.availableItem(library, other, general, barcode));
+	}
+
+	/**
+	 * 정독도서관의 copy1을 대출 중인 상태로 만든다. 연체는 대출 중인 요청에서만 따지므로 상태까지 맞춘다.
+	 * 발송, 도착, 대출 행동을 거치지 않고 필요한 값만 직접 넣는다.
+	 */
+	private void onLoanAtJeongdok(Instant checkedOutAt, LocalDate dueDate) {
+		LoanRequest earlier = loanRequestRepository.save(LoanRequest.create("LR-TEST-SVC-1", patron, copy1));
+		loanRepository.saveAndFlush(Loan.checkOut(earlier, patron, checkedOutAt, dueDate));
+		jdbcTemplate.update("update loan_request set status = 'ON_LOAN', pickup_due_date = ? where id = ?",
+				dueDate.minusDays(15), earlier.getId());
+		entityManager.clear();
 	}
 
 	private Set<RequestBlockReason> blockedReasons(Item item) {
@@ -220,8 +234,7 @@ class LoanRequestServiceTest {
 	@DisplayName("BR-02 연체 제한은 연체 도서가 속한 도서관에만 걸리고, 다른 도서관 자료는 신청할 수 있다")
 	void overdueOnlyAtThatLibrary() {
 		// given: 정독도서관에서 빌린 책의 반납예정일이 어제였고 아직 반납하지 않았다
-		LoanRequest earlier = loanRequestRepository.save(LoanRequest.create("LR-TEST-SVC-1", patron, copy1));
-		loanRepository.save(Loan.checkOut(earlier, patron, NOW.minusSeconds(86_400L * 16), TODAY.minusDays(1)));
+		onLoanAtJeongdok(NOW.minusSeconds(86_400L * 16), TODAY.minusDays(1));
 		Item jeongdokBook = itemAt(jeongdok, "9791190000024", "EMT-SVC-3");
 		Library gangdong = libraryRepository.findByCode("MB").orElseThrow();
 		Item gangdongBook = itemAt(gangdong, "9791190000031", "EMB-SVC-1");
@@ -237,8 +250,7 @@ class LoanRequestServiceTest {
 	@DisplayName("BR-02 반납예정일 당일은 아직 연체가 아니다")
 	void dueTodayIsNotOverdue() {
 		// given: 반납예정일이 오늘이다
-		LoanRequest earlier = loanRequestRepository.save(LoanRequest.create("LR-TEST-SVC-1", patron, copy1));
-		loanRepository.save(Loan.checkOut(earlier, patron, NOW.minusSeconds(86_400L * 15), TODAY));
+		onLoanAtJeongdok(NOW.minusSeconds(86_400L * 15), TODAY);
 		Item jeongdokBook = itemAt(jeongdok, "9791190000024", "EMT-SVC-3");
 
 		// when, then
