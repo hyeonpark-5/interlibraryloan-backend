@@ -1,6 +1,7 @@
 package com.hyeon.interlibraryloan.library.domain.entity;
 
 import com.hyeon.interlibraryloan.common.entity.BaseTimeEntity;
+import com.hyeon.interlibraryloan.library.domain.vo.RegularClosureRule;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -31,9 +32,6 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class LibraryRegularClosure extends BaseTimeEntity {
 
-	public static final int MIN_WEEK_OF_MONTH = 1;
-	public static final int MAX_WEEK_OF_MONTH = 5;
-
 	@Id
 	@GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "library_regular_closure_seq")
 	@SequenceGenerator(name = "library_regular_closure_seq", sequenceName = "library_regular_closure_seq",
@@ -55,13 +53,16 @@ public class LibraryRegularClosure extends BaseTimeEntity {
 	private LibraryRegularClosure(Library library, int weekOfMonth, DayOfWeek dayOfWeek) {
 		this.library = Objects.requireNonNull(library, "library");
 		this.dayOfWeek = Objects.requireNonNull(dayOfWeek, "dayOfWeek");
-		if (weekOfMonth < MIN_WEEK_OF_MONTH || weekOfMonth > MAX_WEEK_OF_MONTH) {
-			throw new IllegalArgumentException("weekOfMonth는 1부터 5까지입니다: " + weekOfMonth);
-		}
-		this.weekOfMonth = weekOfMonth;
+		// 범위 검사는 규칙 값 객체가 한다
+		this.weekOfMonth = new RegularClosureRule(weekOfMonth, dayOfWeek).weekOfMonth();
 	}
 
 	public static LibraryRegularClosure of(Library library, int weekOfMonth, DayOfWeek dayOfWeek) {
 		return new LibraryRegularClosure(library, weekOfMonth, dayOfWeek);
+	}
+
+	/** 계산에 쓰는 규칙 값 */
+	public RegularClosureRule toRule() {
+		return new RegularClosureRule(weekOfMonth, dayOfWeek);
 	}
 }
