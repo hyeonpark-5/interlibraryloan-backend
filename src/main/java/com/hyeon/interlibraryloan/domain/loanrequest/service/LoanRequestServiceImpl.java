@@ -12,7 +12,6 @@ import com.hyeon.interlibraryloan.domain.loanrequest.exception.LoanRequestTransi
 import com.hyeon.interlibraryloan.domain.loanrequest.exception.LoanRequestTransitionException.Rejection;
 import com.hyeon.interlibraryloan.domain.loanrequest.policy.LoanRequestEligibility;
 import com.hyeon.interlibraryloan.domain.loanrequest.policy.LoanRequestStateMachine;
-import com.hyeon.interlibraryloan.domain.loanrequest.repository.LoanRepository;
 import com.hyeon.interlibraryloan.domain.loanrequest.repository.LoanRequestHistoryRepository;
 import com.hyeon.interlibraryloan.domain.loanrequest.repository.LoanRequestRepository;
 import com.hyeon.interlibraryloan.domain.loanrequest.service.command.RequestLoanCommand;
@@ -20,7 +19,6 @@ import com.hyeon.interlibraryloan.domain.loanrequest.type.ActorRelation;
 import com.hyeon.interlibraryloan.domain.loanrequest.type.LoanRequestAction;
 import com.hyeon.interlibraryloan.domain.loanrequest.type.LoanRequestStatus;
 import com.hyeon.interlibraryloan.domain.loanrequest.type.RequestBlockReason;
-import com.hyeon.interlibraryloan.domain.loanrequest.vo.RequestConditions;
 import com.hyeon.interlibraryloan.domain.loanrequest.vo.RequestNo;
 import com.hyeon.interlibraryloan.domain.member.entity.Patron;
 import com.hyeon.interlibraryloan.domain.member.repository.PatronRepository;
@@ -58,9 +56,9 @@ public class LoanRequestServiceImpl implements LoanRequestService {
 	private final ItemRepository itemRepository;
 	private final LibraryPolicyRepository libraryPolicyRepository;
 	private final LoanRequestRepository loanRequestRepository;
-	private final LoanRepository loanRepository;
 	private final LoanRequestHistoryRepository historyRepository;
 	private final RequestNoIssuer requestNoIssuer;
+	private final RequestConditionsReader conditionsReader;
 	private final Clock clock;
 
 	@Override
@@ -79,7 +77,7 @@ public class LoanRequestServiceImpl implements LoanRequestService {
 				.orElseThrow(() -> new NotFoundException(ErrorCode.ITEM_NOT_FOUND, "자료가 없습니다: " + command.itemId()));
 		LibraryPolicy lendingPolicy = policyOf(item.getLibrary());
 
-		Set<RequestBlockReason> reasons = LoanRequestEligibility.evaluate(conditions(patron, item, lendingPolicy, today));
+		Set<RequestBlockReason> reasons = LoanRequestEligibility.evaluate(conditionsReader.read(patron, item, today));
 		if (!reasons.isEmpty()) {
 			throw new LoanRequestBlockedException(reasons);
 		}
@@ -90,29 +88,6 @@ public class LoanRequestServiceImpl implements LoanRequestService {
 		historyRepository.save(LoanRequestHistory.record(loanRequest, null, LoanRequestStatus.REQUESTED,
 				LoanRequestAction.REQUEST, ActorType.PATRON, patron.getAppUser(), null, now));
 		return new RequestedLoan(loanRequest.getId(), requestNo);
-	}
-
-	/**
-	 * 사전 차단에 필요한 사실을 모은다.
-	 * 진행 중 한도는 요청관(이용자 소속 도서관) 정책을, 신간 제한은 제공관(자료 소장 도서관) 정책을 따른다.
-	 */
-	private RequestConditions conditions(Patron patron, Item item, LibraryPolicy lendingPolicy, LocalDate today) {
-		Library borrowing = patron.getLibrary();
-		Library lending = item.getLibrary();
-		Set<LoanRequestStatus> active = LoanRequestStatus.patronActiveStatuses();
-		return new RequestConditions(
-				patron.getStatus(),
-				patron.getSuspendedUntil(),
-				loanRepository.existsOverdueAtLendingLibrary(patron.getId(), lending.getId(), today),
-				Math.toIntExact(loanRequestRepository.countByPatronIdAndStatusIn(patron.getId(), active)),
-				policyOf(borrowing).getMaxActiveRequests(),
-				loanRequestRepository.existsByPatronIdAndBibRecordIdAndStatusIn(
-						patron.getId(), item.getBibRecord().getId(), active),
-				Objects.equals(borrowing.getId(), lending.getId()),
-				borrowing.isInterlibraryEnabled(),
-				lending.isInterlibraryEnabled(),
-				item.interlibraryIneligibleReasons(lendingPolicy.getNewBookBlockDays(), today),
-				today);
 	}
 
 	/** 아직 요청이 없으므로 신청에서는 이용자 본인이면 신청자, 그 밖에는 관계 없음이다 */

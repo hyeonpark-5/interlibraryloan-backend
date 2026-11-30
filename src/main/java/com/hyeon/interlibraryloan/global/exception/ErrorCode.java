@@ -21,6 +21,7 @@ public enum ErrorCode {
 
 	// 찾는 대상이 없음
 	LOAN_REQUEST_NOT_FOUND(HttpStatus.NOT_FOUND, "상호대차 요청을 찾을 수 없습니다"),
+	BOOK_NOT_FOUND(HttpStatus.NOT_FOUND, "책을 찾을 수 없습니다"),
 	ITEM_NOT_FOUND(HttpStatus.NOT_FOUND, "자료를 찾을 수 없습니다"),
 	PATRON_NOT_FOUND(HttpStatus.NOT_FOUND, "이용자를 찾을 수 없습니다"),
 
