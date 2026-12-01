@@ -185,21 +185,23 @@ class LoanRequestStaffQueryTest extends LoanRequestFlowTestSupport {
 	class PatronName {
 
 		@Test
-		@DisplayName("요청관 사서에게는 이름과 회원번호를 그대로 보여준다")
+		@DisplayName("요청관 사서에게는 이용자 id와 이름, 회원번호를 그대로 보여준다. 이 id로 대출 처리를 한다")
 		void borrowingLibrarianSeesFullName() {
 			StaffLoanRequestDetail detail = detailFor(borrowingLibrarian);
 
+			assertThat(detail.patron().patronId()).isEqualTo(patron.getId());
 			assertThat(detail.patron().name()).isEqualTo("테스트이용자");
 			assertThat(detail.patron().cardNumber()).isEqualTo("MA-FLOW-1");
 			assertThat(detail.patron().masked()).isFalse();
 		}
 
 		@Test
-		@DisplayName("제공관과 그 밖의 도서관 사서에게는 이름을 가리고 회원번호를 주지 않는다")
+		@DisplayName("제공관과 그 밖의 도서관 사서에게는 이름을 가리고 이용자 id와 회원번호를 주지 않는다")
 		void othersSeeMaskedName() {
 			for (Actor librarian : new Actor[] {lendingLibrarian, otherLibrarian}) {
 				StaffLoanRequestDetail detail = detailFor(librarian);
 
+				assertThat(detail.patron().patronId()).isNull();
 				assertThat(detail.patron().name()).isEqualTo("테****자");
 				assertThat(detail.patron().cardNumber()).isNull();
 				assertThat(detail.patron().masked()).isTrue();
@@ -219,6 +221,7 @@ class LoanRequestStaffQueryTest extends LoanRequestFlowTestSupport {
 
 			assertThat(detail.relation()).isEqualTo(ActorRelation.RETURN_LIBRARIAN);
 			assertThat(detail.availableActions()).containsExactly(RETURN_SHIP);
+			assertThat(detail.patron().patronId()).isEqualTo(patron.getId());
 			assertThat(detail.patron().name()).isEqualTo("테스트이용자");
 			assertThat(detail.patron().masked()).isFalse();
 		}

@@ -207,6 +207,30 @@ class LoanRequestApiFlowTest {
 	}
 
 	@Test
+	@DisplayName("내 정보는 헤더의 계정이 이용자인지 사서인지와 이름, 도서관을 알려준다")
+	void me() throws Exception {
+		mockMvc.perform(get("/api/me").header("X-User-Id", requester))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.userId").value((int) requester))
+				.andExpect(jsonPath("$.loginId").value("apiflow-patron-1"))
+				.andExpect(jsonPath("$.type").value("PATRON"))
+				.andExpect(jsonPath("$.role").value("PATRON"))
+				.andExpect(jsonPath("$.name").value("테스트이용자"))
+				.andExpect(jsonPath("$.library.code").value("MA"))
+				.andExpect(jsonPath("$.patronId").value((int) requesterPatronId));
+		mockMvc.perform(get("/api/me").header("X-User-Id", lendingLibrarian))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.type").value("LIBRARIAN"))
+				.andExpect(jsonPath("$.role").value("LIBRARIAN"))
+				.andExpect(jsonPath("$.name").value("흐름테스트사서"))
+				.andExpect(jsonPath("$.library.code").value("MT"))
+				.andExpect(jsonPath("$.patronId").isEmpty());
+		mockMvc.perform(get("/api/me"))
+				.andExpect(status().isUnauthorized())
+				.andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+	}
+
+	@Test
 	@DisplayName("신청, 발송, 도착, 대출, 반납, 회송, 완료가 HTTP 요청으로 이어지고 책은 서가로 돌아온다")
 	void fullFlow() throws Exception {
 		// 1. 이용자가 신청한다
@@ -221,7 +245,8 @@ class LoanRequestApiFlowTest {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.relation").value("LENDING_LIBRARIAN"))
 				.andExpect(jsonPath("$.availableActions").value(hasItem("SHIP")))
-				.andExpect(jsonPath("$.patron.name").value("테****자"));
+				.andExpect(jsonPath("$.patron.name").value("테****자"))
+				.andExpect(jsonPath("$.patron.patronId").isEmpty());
 		staffDetail(id, borrowingLibrarian)
 				.andExpect(jsonPath("$.relation").value("BORROWING_LIBRARIAN"))
 				.andExpect(jsonPath("$.patron.name").value("테스트이용자"))
@@ -255,8 +280,13 @@ class LoanRequestApiFlowTest {
 		assertThat(jdbcTemplate.queryForObject("select pickup_due_date from loan_request where id = ?",
 				LocalDate.class, id)).isEqualTo(LocalDate.of(2098, 6, 9));
 
-		// 4. 요청관 사서가 신청자 본인에게 대출한다. 반납예정일은 15일 뒤다
-		send(borrowingLibrarian, staff(id, "check-out"), "{\"receiverPatronId\": " + requesterPatronId + "}")
+		// 4. 요청관 사서가 신청자 본인에게 대출한다. 받는 사람은 상세에 나온 이용자 id로 넣는다. 반납예정일은 15일 뒤다
+		String arrivedDetail = staffDetail(id, borrowingLibrarian)
+				.andExpect(jsonPath("$.availableActions").value(hasItem("CHECK_OUT")))
+				.andReturn().getResponse().getContentAsString();
+		long receiverPatronId = ((Number) JsonPath.read(arrivedDetail, "$.patron.patronId")).longValue();
+		assertThat(receiverPatronId).isEqualTo(requesterPatronId);
+		send(borrowingLibrarian, staff(id, "check-out"), "{\"receiverPatronId\": " + receiverPatronId + "}")
 				.andExpect(status().isNoContent());
 		assertState(id, "ON_LOAN", "LENT_OUT");
 		assertThat(jdbcTemplate.queryForObject("select due_date from loan where loan_request_id = ?",

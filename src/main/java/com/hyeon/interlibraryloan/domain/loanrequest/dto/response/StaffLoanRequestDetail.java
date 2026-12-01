@@ -28,11 +28,12 @@ public record StaffLoanRequestDetail(Long loanRequestId, String requestNo, LoanR
 	/**
 	 * 신청한 이용자. 요청관 사서에게만 이름과 회원번호를 그대로 보여준다.
 	 *
+	 * @param patronId   이용자 id. 대출 처리에서 책을 받는 사람으로 넣는 값이다. 요청관 사서가 아니면 null
 	 * @param name       요청관 사서가 아니면 가운데를 가린 이름
 	 * @param cardNumber 요청관 사서가 아니면 null
 	 * @param masked     이름을 가렸는가
 	 */
-	public record PatronInfo(String name, String cardNumber, boolean masked) {
+	public record PatronInfo(Long patronId, String name, String cardNumber, boolean masked) {
 	}
 
 	public record Book(String title, String volume, String author, String publisher, Short publishedYear,

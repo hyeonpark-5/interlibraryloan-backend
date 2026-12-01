@@ -252,15 +252,15 @@ public class LoanRequestQueryServiceImpl implements LoanRequestQueryService {
 	}
 
 	/**
-	 * 요청관 사서에게만 이름과 회원번호를 그대로 보여준다.
+	 * 요청관 사서에게만 이용자 id와 이름, 회원번호를 그대로 보여준다.
 	 * 관계가 아니라 소속 도서관으로 가린다. 요청관에서 반납받으면 그 사서의 관계가 반납 도서관 사서로 바뀌기 때문이다.
 	 */
 	private static StaffLoanRequestDetail.PatronInfo patronInfo(LoanRequest request, Actor actor) {
 		Patron patron = request.getPatron();
 		boolean borrowingSide = Objects.equals(actor.libraryId(), request.getBorrowingLibrary().getId());
 		return borrowingSide
-				? new StaffLoanRequestDetail.PatronInfo(patron.getName(), patron.getCardNumber(), false)
-				: new StaffLoanRequestDetail.PatronInfo(PatronNameMask.mask(patron.getName()), null, true);
+				? new StaffLoanRequestDetail.PatronInfo(patron.getId(), patron.getName(), patron.getCardNumber(), false)
+				: new StaffLoanRequestDetail.PatronInfo(null, PatronNameMask.mask(patron.getName()), null, true);
 	}
 
 	private static StaffLoanRequestDetail.LibraryInfo libraryInfo(Library library) {

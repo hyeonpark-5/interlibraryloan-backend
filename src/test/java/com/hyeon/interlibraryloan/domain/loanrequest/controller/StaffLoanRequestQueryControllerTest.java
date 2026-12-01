@@ -68,7 +68,7 @@ class StaffLoanRequestQueryControllerTest {
 		return new StaffLoanRequestDetail(
 				7L, "LR-20261130-000001", LoanRequestStatus.ARRIVED, ActorRelation.LENDING_LIBRARIAN,
 				List.of(),
-				new StaffLoanRequestDetail.PatronInfo("조*호", null, true),
+				new StaffLoanRequestDetail.PatronInfo(null, "조*호", null, true),
 				new StaffLoanRequestDetail.Book("합성 도서 11 (부록 있음)", null, "합성 저자 11", "합성 출판사",
 						(short) 2020, "9791199990111"),
 				new StaffLoanRequestDetail.ItemInfo(31L, "SMP-MJ-11", "813.7-합11", "종합자료실", "별책 부록 1권",
@@ -100,6 +100,7 @@ class StaffLoanRequestQueryControllerTest {
 				.andExpect(jsonPath("$.relation").value("LENDING_LIBRARIAN"))
 				.andExpect(jsonPath("$.availableActions").isEmpty())
 				.andExpect(jsonPath("$.patron.name").value("조*호"))
+				.andExpect(jsonPath("$.patron.patronId").isEmpty())
 				.andExpect(jsonPath("$.patron.masked").value(true))
 				.andExpect(jsonPath("$.book.isbn13").value("9791199990111"))
 				.andExpect(jsonPath("$.item.barcode").value("SMP-MJ-11"))
@@ -124,7 +125,7 @@ class StaffLoanRequestQueryControllerTest {
 		given(loanRequestQueryService.staffDetail(7L, LIBRARIAN)).willReturn(new StaffLoanRequestDetail(
 				base.loanRequestId(), base.requestNo(), base.status(), ActorRelation.BORROWING_LIBRARIAN,
 				List.of(LoanRequestAction.CHECK_OUT, LoanRequestAction.EXPIRE_PICKUP),
-				new StaffLoanRequestDetail.PatronInfo("조수호", "MA000001", false),
+				new StaffLoanRequestDetail.PatronInfo(20L, "조수호", "MA000001", false),
 				base.book(), base.item(), base.lendingLibrary(), base.borrowingLibrary(), base.requestedAt(),
 				base.pickupDueDate(), base.loan(), base.shipments(), base.cancellation(), base.history()));
 
@@ -134,6 +135,7 @@ class StaffLoanRequestQueryControllerTest {
 				.andExpect(jsonPath("$.availableActions.length()").value(2))
 				.andExpect(jsonPath("$.availableActions[0]").value("CHECK_OUT"))
 				.andExpect(jsonPath("$.availableActions[1]").value("EXPIRE_PICKUP"))
+				.andExpect(jsonPath("$.patron.patronId").value(20))
 				.andExpect(jsonPath("$.patron.name").value("조수호"))
 				.andExpect(jsonPath("$.patron.cardNumber").value("MA000001"))
 				.andExpect(jsonPath("$.patron.masked").value(false));
