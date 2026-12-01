@@ -5,6 +5,7 @@ import jakarta.persistence.LockModeType;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -14,6 +15,14 @@ import org.springframework.data.jpa.repository.Query;
 public interface ItemRepository extends JpaRepository<Item, Long> {
 
 	Optional<Item> findByLibraryIdAndBarcode(Long libraryId, String barcode);
+
+	/** 이 도서관에 이미 들어 있는 책 고유키. 받아온 자료 가운데 넣지 않을 것을 가려내는 데 쓴다 */
+	@Query("select i.sourceBookKey from Item i where i.library.id = :libraryId and i.sourceBookKey in :sourceBookKeys")
+	Set<Long> findExistingSourceBookKeys(Long libraryId, Collection<Long> sourceBookKeys);
+
+	/** 이 도서관에 이미 들어 있는 등록번호. 등록번호는 도서관 안에서 유일해야 한다 */
+	@Query("select i.barcode from Item i where i.library.id = :libraryId and i.barcode in :barcodes")
+	Set<String> findExistingBarcodes(Long libraryId, Collection<String> barcodes);
 
 	/** 조회용. 여러 서지의 자료를 소장 도서관, 자료 유형과 함께 한 쿼리로 읽는다 */
 	@Query("""

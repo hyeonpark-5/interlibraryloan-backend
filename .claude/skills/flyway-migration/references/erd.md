@@ -22,6 +22,7 @@
 | app_user, staff, patron | 합성 | 1 |
 | bib_record | 소장도서정보 API | 1 |
 | item | API + 합성(상태, 입수일) | 1 |
+| holding_import_progress | 소장도서정보 API를 받아올 때 생성 | 7단계 적재 |
 | loan_request, loan_request_cancellation, loan_request_history, shipment, loan | 운영 중 생성 | 2 |
 | notification_setting, family_group, family_member, family_invitation | 합성, 운영 중 생성 | 2.5 |
 | notification | 운영 중 생성 | 3 |
@@ -71,6 +72,10 @@ Spring Batch 메타 테이블은 7단계에서 Flyway로 추가한다.
 
 **item**: id bigint PK · library_id FK NN · bib_record_id FK NN · source_book_key bigint · barcode varchar(30) NN · call_number varchar(100) · shelf_location varchar(100) · material_type_code FK NN · status varchar(20) NN CK(AVAILABLE, ON_LOAN, RESERVED, LENT_OUT, MISSING, DAMAGED, IN_REPAIR, LOST, WITHDRAWN) · interlibrary_lendable boolean NN · acquired_at date · accessory_note varchar(200) (부록, 비면 없음) · version bigint NN
 - UK(library_id, barcode), UK(library_id, source_book_key), UK(id, library_id, bib_record_id)
+
+**holding_import_progress**: id bigint PK · library_id FK NN · keyword varchar(100) NN · page_size int NN CK(1..1000) · last_page int NN CK(>= 0) · total_count int NN CK(>= 0) · completed boolean NN
+- UK(library_id, keyword). 도서관과 검색어 조합마다 어디까지 받아 넣었는지 적는다. 바깥 API의 하루 호출 한도 때문에, 받은 쪽을 다시 부르지 않고 이어 받기 위한 것이다
+- page_size가 바뀌면 쪽 번호가 가리키는 자료가 달라지므로 1쪽부터 다시 받는다. 이미 넣은 자료는 UK(library_id, source_book_key)로 걸러 다시 넣지 않는다
 
 ### 상호대차
 
@@ -156,16 +161,20 @@ DB가 직접 지키는 규칙 (모두 Flyway SQL로만 표현 가능):
 
 API: `https://apis.data.go.kr/7010000/lib/getList` (title, manageCd 필수, type=json). 인증키는 환경변수 `LIBRARY_API_SERVICE_KEY` (디코딩 키). `.env` 파일은 읽지 않는다.
 
+2026-12-01에 직접 불러 확인한 것: 응답 맨 위에 `header`(resultCode, resultMsg)와 `body`(items.item 배열, numOfRows, pageNo, totalCount)가 있다. 자료가 없으면 resultCode 03에 body가 null이다. 키가 틀리면 HTTP 403에 `OpenAPI_ServiceResponse.cmmMsgHeader.returnReasonCode`로 온다. 제목 검색어는 한 글자도 되고, numOfRows는 1000까지 된다. 개발계정의 하루 호출 한도는 1000번이다.
+
+변환 규칙의 구현은 `domain.book.policy.HoldingImportRule`이고, 아래 표와 다르면 표를 고친다.
+
 | API 필드 | 컬럼 | 변환 |
 |---|---|---|
 | manageCode | library.code → item.library_id | 이름(libName)은 표기가 제각각이라 쓰지 않음 |
 | bookKey | item.source_book_key | 문자열, 숫자 모두 허용 |
 | regNo | item.barcode | 그대로 |
-| callNo | item.call_number, bib_record.kdc | 앞자리 분류번호 추출 |
-| shelfLocName | item.shelf_location, material_type_code | "[강동]서고-2 (사서에게 문의)"에서 약칭, 괄호 제거. 자료실 이름으로 유형 결정 |
-| isbn | bib_record.isbn13 | 10자리는 13자리로. 비면 행 건너뜀 |
+| callNo | item.call_number, bib_record.kdc | 처음 나오는 딱 세 자리 숫자와 소수 부분. "아813.8-ㄱ12"는 813.8 |
+| shelfLocName | item.shelf_location, material_type_code | "[강동]서고-2 (사서에게 문의)"에서 약칭, 괄호 제거. 자료실 이름으로 유형 결정. 참고, 귀중·고서, 간행물·잡지·신문, 어린이·유아·아동 순서로 보고 없으면 일반 |
+| isbn | bib_record.isbn13 | 10자리는 13자리로. 비었거나 자릿수, 검증 숫자가 틀리면 행 건너뜀 |
 | title, vol, volTitle | title, volume, volume_title | 그대로 |
 | author, publisher | author, publisher | 그대로 |
-| pubYear | published_year | 숫자 변환 실패 시 null |
-| appendixYn | 없음 | Y면 행 건너뜀 |
+| pubYear | published_year | 처음 나오는 네 자리 숫자. "2000(2002년 복간)"은 2000. 없으면 null |
+| appendixYn | item.accessory_note | Y면 "부록 있음"으로 적고 넣는다. 무엇이 딸렸는지는 바깥이 알려주지 않는다. 반납할 때 부록 확인 규칙이 적용된다 |
 | speciesKey, controlNo, rnum | 없음 | 저장 안 함 |
