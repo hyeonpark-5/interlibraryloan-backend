@@ -6,6 +6,13 @@ spring:
       ddl-auto: validate
     open-in-view: false
 
+# 브라우저에서 API를 부를 수 있는 화면 주소. 화면 개발 서버의 주소를 적는다.
+app:
+  cors:
+    allowed-origins:
+      - http://localhost:5173
+      - http://localhost:3000
+
 # 합성 데이터 설정. seed 프로필로 실행할 때 쓴다.
 seed:
   random-seed: 20261125
