@@ -87,7 +87,7 @@ public class SyntheticDataSeeder {
 	}
 
 	/**
-	 * 시험용 책을 넣는다. 실제 소장 자료를 적재하기 전까지 API를 눌러볼 수 있게 하는 임시 데이터다.
+	 * 시험용 책을 넣는다. 서비스 키가 없어도 API를 바로 눌러볼 수 있게 하는 데이터다. 실제 소장 자료는 load 프로필로 받는다.
 	 */
 	@Transactional
 	public SampleBookSeedResult seedSampleBooks() {
