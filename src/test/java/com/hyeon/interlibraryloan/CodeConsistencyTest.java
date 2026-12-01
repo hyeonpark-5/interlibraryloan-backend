@@ -2,6 +2,7 @@ package com.hyeon.interlibraryloan;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.hyeon.interlibraryloan.domain.book.policy.HoldingImportRule;
 import com.hyeon.interlibraryloan.domain.book.type.ItemStatus;
 import com.hyeon.interlibraryloan.domain.loanrequest.type.CancelReasonCode;
 import com.hyeon.interlibraryloan.domain.loanrequest.type.LoanRequestAction;
@@ -13,6 +14,7 @@ import com.hyeon.interlibraryloan.global.common.ActorType;
 import java.time.DayOfWeek;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -134,6 +136,14 @@ class CodeConsistencyTest {
 	void shipmentDirectionCheck() {
 		assertThat(checkConstraintValues("ck_shipment_direction"))
 				.isEqualTo(names(ShipmentDirection.values()));
+	}
+
+	@Test
+	@DisplayName("받아온 소장 자료에 붙이는 자료 유형 코드는 모두 material_type 테이블에 있다")
+	void importedMaterialTypeCodesExist() {
+		Set<String> codes = new HashSet<>(jdbcTemplate.queryForList("select code from material_type", String.class));
+
+		assertThat(codes).containsAll(HoldingImportRule.materialTypeCodes());
 	}
 
 	private static Set<String> names(Enum<?>[] values) {
