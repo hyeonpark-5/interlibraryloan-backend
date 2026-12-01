@@ -10,6 +10,7 @@ import com.hyeon.interlibraryloan.domain.book.type.ItemStatus;
 import com.hyeon.interlibraryloan.domain.library.entity.LibraryPolicy;
 import com.hyeon.interlibraryloan.domain.library.repository.LibraryPolicyRepository;
 import com.hyeon.interlibraryloan.global.common.Actor;
+import com.hyeon.interlibraryloan.global.common.LikeKeyword;
 import com.hyeon.interlibraryloan.global.exception.ErrorCode;
 import com.hyeon.interlibraryloan.global.exception.InvalidInputException;
 import com.hyeon.interlibraryloan.global.exception.NotFoundException;
@@ -59,7 +60,7 @@ public class BookQueryServiceImpl implements BookQueryService {
 		if (trimmed.length() < MIN_KEYWORD_LENGTH) {
 			throw new InvalidInputException("검색어는 " + MIN_KEYWORD_LENGTH + "글자 이상이어야 합니다");
 		}
-		Page<BibRecord> books = bibRecordRepository.searchByTitleOrAuthor(escapeLike(trimmed),
+		Page<BibRecord> books = bibRecordRepository.searchByTitleOrAuthor(LikeKeyword.escape(trimmed),
 				PageRequest.of(page, size, Sort.by("title", "id")));
 
 		List<Long> bibIds = books.getContent().stream().map(BibRecord::getId).toList();
@@ -120,10 +121,5 @@ public class BookQueryServiceImpl implements BookQueryService {
 		Set<Long> libraryIds = items.stream().map(item -> item.getLibrary().getId()).collect(Collectors.toSet());
 		return libraryPolicyRepository.findAllById(libraryIds).stream()
 				.collect(Collectors.toMap(LibraryPolicy::getLibraryId, LibraryPolicy::getNewBookBlockDays));
-	}
-
-	/** 검색어에 든 %와 _가 LIKE의 특수 문자로 쓰이지 않게 한다 */
-	static String escapeLike(String keyword) {
-		return keyword.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
 	}
 }

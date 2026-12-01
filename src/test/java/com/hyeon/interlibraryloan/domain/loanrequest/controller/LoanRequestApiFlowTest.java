@@ -242,6 +242,13 @@ class LoanRequestApiFlowTest {
 				.andExpect(status().isNoContent());
 		assertState(id, "SHIPPED", "LENT_OUT");
 
+		// 요청관 데스크에 온 책을 스캔하면 그 책에 걸린 요청이 나온다
+		mockMvc.perform(get("/api/staff/items").param("barcode", BARCODE).header("X-User-Id", borrowingLibrarian))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.items[0].status").value("LENT_OUT"))
+				.andExpect(jsonPath("$.items[0].activeRequest.loanRequestId").value((int) id))
+				.andExpect(jsonPath("$.items[0].activeRequest.status").value("SHIPPED"));
+
 		// 3. 요청관 사서가 도착을 확인한다. 강남도서관은 6월 4일에 쉬므로 업무일 7일 뒤는 9일이다
 		send(borrowingLibrarian, staff(id, "arrive"), null).andExpect(status().isNoContent());
 		assertState(id, "ARRIVED", "LENT_OUT");

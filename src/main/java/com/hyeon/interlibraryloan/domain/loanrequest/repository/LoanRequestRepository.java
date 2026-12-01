@@ -4,6 +4,7 @@ import com.hyeon.interlibraryloan.domain.loanrequest.entity.LoanRequest;
 import com.hyeon.interlibraryloan.domain.loanrequest.type.LoanRequestStatus;
 import jakarta.persistence.LockModeType;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -133,6 +134,9 @@ public interface LoanRequestRepository extends JpaRepository<LoanRequest, Long> 
 			where r.requestNo = :requestNo
 			""")
 	Optional<LoanRequest> findWithPartiesByRequestNo(String requestNo);
+
+	/** 이 자료들에 걸린, 이 상태들 중 하나인 요청. 자료 기준 진행 중인 요청을 찾는 데 쓴다 */
+	List<LoanRequest> findByItemIdInAndStatusIn(Collection<Long> itemIds, Collection<LoanRequestStatus> statuses);
 
 	/** 이 상태들 중 하나인 이용자의 요청 수. 진행 중 한도에 쓴다 */
 	long countByPatronIdAndStatusIn(Long patronId, Collection<LoanRequestStatus> statuses);
