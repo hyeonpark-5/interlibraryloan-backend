@@ -22,7 +22,8 @@ import java.util.regex.Pattern;
  *   <li>글자 값은 앞뒤 공백을 빼고, 비어 있으면 없는 것으로 본다. 컬럼보다 길면 잘라 넣는다.</li>
  *   <li>출판 연도는 처음 나오는 네 자리 숫자만 쓴다. 예) "2000(2002년 복간)"은 2000</li>
  *   <li>분류 번호는 청구기호에 처음 나오는 딱 세 자리인 숫자와 소수 부분이다. 예) "813.6-ㅈ578가"는 813.6</li>
- *   <li>자료실 이름 앞의 도서관 표시는 뗀다. 예) "[강남]4층 종합자료실"은 "4층 종합자료실"</li>
+ *   <li>자료실 이름에서 앞의 도서관 표시와 괄호 안의 안내를 뗀다.
+ *       예) "[강남]4층 종합자료실"은 "4층 종합자료실", "[강남]서고(종합실직원문의)"는 "서고"</li>
  *   <li>자료 유형은 바깥이 알려주지 않아 자료실 이름으로 짐작한다. 짐작할 수 없으면 일반이다.</li>
  *   <li>부록이 있으면 "부록 있음"으로 적는다. 무엇이 딸렸는지는 바깥이 알려주지 않는다.</li>
  * </ul>
@@ -52,6 +53,7 @@ public final class HoldingImportRule {
 	private static final Pattern YEAR = Pattern.compile("\\d{4}");
 	private static final Pattern KDC = Pattern.compile("(?<!\\d)\\d{3}(?!\\d)(?:\\.\\d{1,6})?");
 	private static final Pattern LIBRARY_TAG = Pattern.compile("^\\s*\\[[^\\]]*\\]\\s*");
+	private static final Pattern PARENTHESIZED = Pattern.compile("\\s*\\([^)]*\\)");
 
 	private HoldingImportRule() {
 	}
@@ -117,13 +119,14 @@ public final class HoldingImportRule {
 		return matcher.find() ? matcher.group() : null;
 	}
 
-	/** 앞의 도서관 표시를 뗀 자료실 이름 */
+	/** 앞의 도서관 표시와 괄호 안의 안내를 뗀 자료실 이름 */
 	static String shelfLocationOf(String raw) {
 		String cleaned = clean(raw);
 		if (cleaned == null) {
 			return null;
 		}
-		return cut(clean(LIBRARY_TAG.matcher(cleaned).replaceFirst("")), SHELF_LOCATION_MAX);
+		String withoutTag = LIBRARY_TAG.matcher(cleaned).replaceFirst("");
+		return cut(clean(PARENTHESIZED.matcher(withoutTag).replaceAll("")), SHELF_LOCATION_MAX);
 	}
 
 	/**

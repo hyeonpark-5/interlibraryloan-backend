@@ -251,17 +251,20 @@ class HoldingImportRuleTest {
 				"[강남]4층 종합자료실, 4층 종합자료실",
 				"'  [정독] 어린이실 ', 어린이실",
 				"종합자료실, 종합자료실",
-				"[강남]서고(종합실직원문의), 서고(종합실직원문의)",
+				"[강남]서고(종합실직원문의), 서고",
+				"[강남]어린이실서고(직원문의), 어린이실서고",
+				"'[강동]서고-2 (사서에게 문의)', 서고-2",
+				"[강남]1층 어린이실_교과6학년, 1층 어린이실_교과6학년",
 		})
-		@DisplayName("자료실 이름 앞의 도서관 표시를 뗀다")
+		@DisplayName("자료실 이름에서 앞의 도서관 표시와 괄호 안의 안내를 뗀다")
 		void shelfLocation(String raw, String expected) {
 			assertThat(HoldingImportRule.shelfLocationOf(raw)).isEqualTo(expected);
 		}
 
 		@ParameterizedTest
 		@NullSource
-		@ValueSource(strings = {"", "  ", "[강남]", "[강남]  "})
-		@DisplayName("자료실 이름이 없거나 도서관 표시뿐이면 비워 둔다")
+		@ValueSource(strings = {"", "  ", "[강남]", "[강남]  ", "[강남](직원문의)"})
+		@DisplayName("자료실 이름이 없거나 도서관 표시와 안내뿐이면 비워 둔다")
 		void noShelfLocation(String raw) {
 			assertThat(HoldingImportRule.shelfLocationOf(raw)).isNull();
 		}
@@ -269,11 +272,11 @@ class HoldingImportRuleTest {
 		@ParameterizedTest(name = "{0} → {1}")
 		@CsvSource({
 				"4층 종합자료실, GENERAL",
-				"서고(종합실직원문의), GENERAL",
+				"서고, GENERAL",
 				"4층 청소년도서, GENERAL",
 				"1층 도담놀이터, GENERAL",
 				"1층 어린이실, CHILDREN",
-				"어린이실서고(직원문의), CHILDREN",
+				"어린이실서고, CHILDREN",
 				"1층 어린이실_교과6학년, CHILDREN",
 				"유아자료실, CHILDREN",
 				"참고자료실, REFERENCE",
@@ -302,9 +305,9 @@ class HoldingImportRuleTest {
 		@Test
 		@DisplayName("다듬은 자료실 이름으로 자료 유형을 정한다")
 		void typeFromCleanedShelf() {
-			ImportedHolding holding = accepted(withShelfAndCallNumber("[강남]1층 어린이실", "아813.8-ㄱ12"));
+			ImportedHolding holding = accepted(withShelfAndCallNumber("[강남]어린이실서고(직원문의)", "아813.8-ㄱ12"));
 
-			assertThat(holding.shelfLocation()).isEqualTo("1층 어린이실");
+			assertThat(holding.shelfLocation()).isEqualTo("어린이실서고");
 			assertThat(holding.materialTypeCode()).isEqualTo("CHILDREN");
 			assertThat(holding.kdc()).isEqualTo("813.8");
 		}
