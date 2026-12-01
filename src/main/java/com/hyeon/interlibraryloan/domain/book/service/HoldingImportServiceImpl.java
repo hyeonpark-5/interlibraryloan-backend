@@ -10,6 +10,7 @@ import com.hyeon.interlibraryloan.domain.book.vo.HoldingImportSummary.StopReason
 import com.hyeon.interlibraryloan.domain.library.entity.Library;
 import com.hyeon.interlibraryloan.domain.library.repository.LibraryRepository;
 import com.hyeon.interlibraryloan.infrastructure.holdingapi.dto.HoldingPage;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
@@ -35,6 +36,9 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class HoldingImportServiceImpl implements HoldingImportService {
+
+	/** 이만큼 부를 때마다 진행 상황을 로그에 남긴다 */
+	private static final int LOG_EVERY_CALLS = 10;
 
 	private final HoldingSource holdingSource;
 	private final HoldingPageWriter pageWriter;
@@ -74,9 +78,11 @@ public class HoldingImportServiceImpl implements HoldingImportService {
 
 				HoldingPage page;
 				totals.calls++;
+				long fetchStarted = System.nanoTime();
 				try {
 					page = holdingSource.fetch(target.library().getCode(), target.keyword(), pageNo, plan.pageSize());
 				} catch (HoldingSourceException e) {
+					totals.fetchNanos += System.nanoTime() - fetchStarted;
 					log.warn("받아오지 못했습니다. 도서관 {}, 검색어 {}, {}쪽: {}", target.library().getCode(),
 							target.keyword(), pageNo, e.getMessage());
 					if (e.getReason() == HoldingSourceException.Reason.TEMPORARY) {
@@ -86,8 +92,17 @@ public class HoldingImportServiceImpl implements HoldingImportService {
 					stopReason = stopReasonOf(e.getReason());
 					break;
 				}
+				totals.fetchNanos += System.nanoTime() - fetchStarted;
+				long writeStarted = System.nanoTime();
 				totals.add(pageWriter.write(target.library(), target.keyword(), plan.pageSize(), pageNo, page));
+				totals.writeNanos += System.nanoTime() - writeStarted;
 				fetchedInRound = true;
+				if (totals.calls % LOG_EVERY_CALLS == 0) {
+					log.info("진행 중입니다. 호출 {}번, 받아온 자료 {}건, 넣은 자료 {}건 (받아오기 {}초, 넣기 {}초)",
+							totals.calls, totals.fetched, totals.insertedItems,
+							Duration.ofNanos(totals.fetchNanos).toSeconds(),
+							Duration.ofNanos(totals.writeNanos).toSeconds());
+				}
 			}
 		}
 		if (stopReason == null) {
@@ -123,6 +138,8 @@ public class HoldingImportServiceImpl implements HoldingImportService {
 		private int insertedBooks;
 		private int insertedItems;
 		private int alreadyPresent;
+		private long fetchNanos;
+		private long writeNanos;
 		private final Map<HoldingSkipReason, Integer> skipped = new EnumMap<>(HoldingSkipReason.class);
 
 		private void add(HoldingPageWriter.Outcome outcome) {
@@ -135,7 +152,7 @@ public class HoldingImportServiceImpl implements HoldingImportService {
 
 		private HoldingImportSummary toSummary(int failedTargets, StopReason stopReason) {
 			return new HoldingImportSummary(calls, fetched, insertedBooks, insertedItems, alreadyPresent, skipped,
-					failedTargets, stopReason);
+					failedTargets, Duration.ofNanos(fetchNanos), Duration.ofNanos(writeNanos), stopReason);
 		}
 	}
 }

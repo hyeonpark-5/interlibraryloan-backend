@@ -153,6 +153,8 @@ class HoldingImportServiceTest {
 			assertThat(summary.alreadyPresent()).isZero();
 			assertThat(summary.skipped()).isEmpty();
 			assertThat(summary.failedTargets()).isZero();
+			assertThat(summary.fetchTime()).isNotNull();
+			assertThat(summary.writeTime()).isPositive();
 
 			BibRecord shared = bibRecordRepository.findByIsbn13(isbn(1)).orElseThrow();
 			Item gangnamItem = itemRepository.findByLibraryIdAndBarcode(gangnam.getId(), "EMA000000001").orElseThrow();

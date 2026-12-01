@@ -1,6 +1,7 @@
 package com.hyeon.interlibraryloan.domain.book.vo;
 
 import com.hyeon.interlibraryloan.domain.book.type.HoldingSkipReason;
+import java.time.Duration;
 import java.util.Map;
 
 /**
@@ -13,10 +14,13 @@ import java.util.Map;
  * @param alreadyPresent 이미 들어 있어서 넣지 않은 자료 수. 같은 쪽에서 겹친 것도 여기에 센다
  * @param skipped        규칙에 따라 건너뛴 자료 수. 이유별
  * @param failedTargets  잠깐의 오류가 풀리지 않아 이번에는 넘어간 도서관과 검색어 조합 수. 다음 실행 때 다시 받는다
+ * @param fetchTime      바깥에서 받아오는 데 쓴 시간. 재시도와 호출 속도 제한으로 기다린 시간이 들어 있다
+ * @param writeTime      DB에 넣는 데 쓴 시간
  * @param stopReason     멈춘 이유
  */
 public record HoldingImportSummary(int calls, int fetched, int insertedBooks, int insertedItems, int alreadyPresent,
-		Map<HoldingSkipReason, Integer> skipped, int failedTargets, StopReason stopReason) {
+		Map<HoldingSkipReason, Integer> skipped, int failedTargets, Duration fetchTime, Duration writeTime,
+		StopReason stopReason) {
 
 	public HoldingImportSummary {
 		skipped = Map.copyOf(skipped);

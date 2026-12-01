@@ -32,6 +32,8 @@ public class HoldingImportRunner implements ApplicationRunner {
 
 		log.info("끝났습니다. {}", summary.stopReason().getDescription());
 		log.info("바깥 호출 {}번, 받아온 자료 {}건", summary.calls(), summary.fetched());
+		log.info("걸린 시간: 받아오기 {}초, DB에 넣기 {}초", summary.fetchTime().toSeconds(),
+				summary.writeTime().toSeconds());
 		log.info("새로 넣은 서지 {}건, 자료 {}건", summary.insertedBooks(), summary.insertedItems());
 		log.info("이미 들어 있어 넣지 않은 자료 {}건", summary.alreadyPresent());
 		summary.skipped().forEach((reason, count) ->

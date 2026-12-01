@@ -14,6 +14,7 @@ import io.github.resilience4j.retry.Retry;
 import io.github.resilience4j.retry.RetryConfig;
 import java.time.Duration;
 import java.util.function.Supplier;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -30,6 +31,7 @@ import org.springframework.stereotype.Component;
  * <p>
  * 감싸는 호출은 실패를 {@link HoldingSourceException}으로 던져야 한다. 이유를 보고 다시 부를지와 실패로 셀지를 정한다.
  */
+@Slf4j
 @Component
 public class HoldingApiGuard {
 
@@ -68,6 +70,20 @@ public class HoldingApiGuard {
 				.limitRefreshPeriod(ratePeriod)
 				.timeoutDuration(PERMIT_WAIT)
 				.build());
+		logEvents();
+	}
+
+	/**
+	 * 보호 장치가 움직인 것을 로그에 남긴다. 남기지 않으면 다시 부른 것과 서킷 브레이커가 열린 것이 겉으로 보이지 않는다.
+	 * 실패 메시지는 서비스 키가 담기지 않도록 다듬어진 것이다.
+	 */
+	private void logEvents() {
+		retry.getEventPublisher().onRetry(event -> log.warn("소장도서정보 API를 다시 부릅니다. {}번째 시도가 실패했습니다: {}",
+				event.getNumberOfRetryAttempts(),
+				event.getLastThrowable() == null ? "" : event.getLastThrowable().getMessage()));
+		circuitBreaker.getEventPublisher().onStateTransition(event -> log.warn(
+				"소장도서정보 API 서킷 브레이커 상태가 바뀌었습니다: {} → {}",
+				event.getStateTransition().getFromState(), event.getStateTransition().getToState()));
 	}
 
 	/**
