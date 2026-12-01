@@ -9,7 +9,7 @@ description: 이 프로젝트(상호대차, Spring Boot 4 + JPA)에 도메인 �
 
 ## 패키지 구조
 
-맨 위는 `domain`, `global`, `seed` 셋이다. 바깥 시스템을 부르는 코드가 생기면 `infrastructure`를 더한다.
+맨 위는 `domain`, `global`, `infrastructure`, `seed` 넷이다.
 
 ```
 com.hyeon.interlibraryloan
@@ -24,6 +24,12 @@ com.hyeon.interlibraryloan
 │   ├── config              Clock, JPA Auditing, 임시 행위자 확인, Swagger 설정
 │   ├── exception           ErrorCode, BusinessException과 공통 예외, GlobalExceptionHandler
 │   └── common              BaseTimeEntity, Actor, ActorType, @CurrentActor, PageResponse
+├── infrastructure          바깥 시스템을 부르는 코드. 바깥 시스템 하나에 폴더 하나
+│   └── holdingapi          공공데이터포털 소장도서정보 API
+│       ├── client          HTTP 호출 인터페이스
+│       ├── config          주소, 서비스 키, 타임아웃 같은 설정
+│       ├── dto             바깥 응답 모양, 우리 쪽에서 쓰는 모양
+│       └── service         도메인 쪽 인터페이스의 구현, 호출 보호 장치(재시도, 서킷 브레이커, 속도 제한)
 └── seed                    합성 데이터. config(설정), generator(순수 생성 규칙), service(DB에 넣기, seed 프로필 실행)
 ```
 
@@ -51,6 +57,8 @@ com.hyeon.interlibraryloan
 
 의존은 `controller → service → entity, repository, policy` 한 방향이다. 서비스는 웹에 의존하지 않는다.
 다른 기능의 데이터가 필요하면 그 기능의 서비스나 엔티티, 값 객체를 쓰고, 기능 간 순환 의존을 만들지 않는다.
+
+바깥 시스템은 도메인의 `service` 폴더에 인터페이스를 두고(예: `domain.book.service.HoldingSource`), 구현은 `infrastructure`에 둔다. 바깥의 오류는 도메인 예외(예: `HoldingSourceException`)로 바꿔서 올린다. 테스트는 실제 바깥을 부르지 않는다.
 
 새 폴더 이름이나 구조를 들일 때는 먼저 사용자에게 보여주고 정한다.
 

@@ -13,6 +13,23 @@ app:
       - http://localhost:5173
       - http://localhost:3000
 
+# 소장도서정보 API (공공데이터포털). 서비스 키는 환경 변수로만 넣는다.
+holding-api:
+  base-url: https://apis.data.go.kr/7010000/lib
+  service-key: ${LIBRARY_API_SERVICE_KEY:}
+  connect-timeout: 3s
+  read-timeout: 10s
+  # 바깥이 정한 한도는 초당 30건이다. 넉넉히 낮게 잡는다
+  calls-per-second: 5
+  retry:
+    max-attempts: 3
+    first-wait: 1s
+  circuit-breaker:
+    window-size: 10
+    minimum-calls: 5
+    failure-rate-percent: 50
+    open-for: 60s
+
 # 합성 데이터 설정. seed 프로필로 실행할 때 쓴다.
 seed:
   random-seed: 20261125
