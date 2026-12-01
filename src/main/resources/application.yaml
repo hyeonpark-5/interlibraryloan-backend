@@ -18,7 +18,8 @@ holding-api:
   base-url: https://apis.data.go.kr/7010000/lib
   service-key: ${LIBRARY_API_SERVICE_KEY:}
   connect-timeout: 3s
-  read-timeout: 10s
+  # 한 쪽 1000건을 받을 때 응답이 늦는 도서관이 있어 넉넉히 잡는다
+  read-timeout: 30s
   # 바깥이 정한 한도는 초당 30건이다. 넉넉히 낮게 잡는다
   calls-per-second: 5
   retry:
@@ -39,8 +40,8 @@ holding-import:
     - 역사
     - 과학
     - 이야기
-  # 한 쪽에 받는 건수. 바깥은 1000건까지 준다
-  page-size: 200
+  # 한 쪽에 받는 건수. 바깥은 1000건까지 준다. 이 값을 바꾸면 1쪽부터 다시 받고, 이미 넣은 자료는 건너뛴다
+  page-size: 1000
   # 한 번 실행에서 바깥을 부르는 횟수의 상한. 도서관 22곳에 검색어 5개면 한 바퀴가 110번이다. 하루 한도는 1000번이다
   max-calls-per-run: 110
 

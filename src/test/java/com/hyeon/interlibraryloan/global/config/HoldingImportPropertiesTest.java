@@ -27,12 +27,12 @@ class HoldingImportPropertiesTest {
 	HoldingApiProperties apiProperties;
 
 	@Test
-	@DisplayName("받아오기 설정은 검색어 다섯 개, 한 쪽 200건, 한 번 실행에 110번까지다. 도서관 22곳의 한 바퀴다")
+	@DisplayName("받아오기 설정은 검색어 다섯 개, 한 쪽 1000건, 한 번 실행에 110번까지다. 도서관 22곳의 한 바퀴다")
 	void holdingImport() {
 		HoldingImportPlan plan = importProperties.toPlan();
 
 		assertThat(plan.keywords()).containsExactly("사랑", "여행", "역사", "과학", "이야기");
-		assertThat(plan.pageSize()).isEqualTo(200);
+		assertThat(plan.pageSize()).isEqualTo(1000);
 		assertThat(plan.maxCalls()).isEqualTo(22 * plan.keywords().size());
 	}
 
@@ -41,7 +41,7 @@ class HoldingImportPropertiesTest {
 	void holdingApi() {
 		assertThat(apiProperties.baseUrl()).isEqualTo("https://apis.data.go.kr/7010000/lib");
 		assertThat(apiProperties.connectTimeout()).isEqualTo(Duration.ofSeconds(3));
-		assertThat(apiProperties.readTimeout()).isEqualTo(Duration.ofSeconds(10));
+		assertThat(apiProperties.readTimeout()).isEqualTo(Duration.ofSeconds(30));
 		// 바깥이 정한 한도는 초당 30건이다
 		assertThat(apiProperties.callsPerSecond()).isBetween(1, 30);
 		assertThat(apiProperties.retry().maxAttempts()).isEqualTo(3);
