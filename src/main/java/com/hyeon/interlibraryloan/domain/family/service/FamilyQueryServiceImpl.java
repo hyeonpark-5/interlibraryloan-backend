@@ -53,6 +53,16 @@ public class FamilyQueryServiceImpl implements FamilyQueryService {
 		return members.stream().map(member -> view(member, actor)).toList();
 	}
 
+	@Override
+	public boolean isFamily(Long patronId, Long otherPatronId) {
+		Objects.requireNonNull(patronId, "patronId");
+		Objects.requireNonNull(otherPatronId, "otherPatronId");
+		if (patronId.equals(otherPatronId)) {
+			return false;
+		}
+		return familyMemberRepository.existsInSameGroup(patronId, otherPatronId);
+	}
+
 	private static FamilyMemberView view(FamilyMember member, Actor actor) {
 		Patron patron = member.getPatron();
 		boolean own = isOwnLibrary(patron, actor);

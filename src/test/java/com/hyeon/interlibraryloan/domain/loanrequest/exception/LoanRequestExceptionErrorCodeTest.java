@@ -24,6 +24,7 @@ class LoanRequestExceptionErrorCodeTest {
 			"NOT_PERMITTED, LOAN_REQUEST_NOT_PERMITTED, 403",
 			"CANCEL_REASON_NOT_ALLOWED, CANCEL_REASON_NOT_ALLOWED, 403",
 			"INVALID_RECEIVER, INVALID_RECEIVER, 422",
+			"RECEIVER_NOT_ELIGIBLE, RECEIVER_NOT_ELIGIBLE, 422",
 			"PICKUP_DEADLINE_NOT_PASSED, PICKUP_DEADLINE_NOT_PASSED, 409",
 			"ACCESSORY_NOT_CONFIRMED, ACCESSORY_NOT_CONFIRMED, 422"
 	})
@@ -40,7 +41,7 @@ class LoanRequestExceptionErrorCodeTest {
 	@Test
 	@DisplayName("거부 이유 표에 빠진 이유가 없다")
 	void everyRejectionIsCovered() {
-		assertThat(Rejection.values()).hasSize(6);
+		assertThat(Rejection.values()).hasSize(7);
 	}
 
 	@Test

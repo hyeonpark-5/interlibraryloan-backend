@@ -24,6 +24,7 @@ import com.hyeon.interlibraryloan.global.common.Actor;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -121,6 +122,31 @@ class ActorRelationServiceTest {
 				.isEqualTo(ActorRelation.REQUESTER);
 		assertThat(service.relationOf(Actor.patron(ANY_USER, another.getId(), gangnam.getId()), loanRequest))
 				.isEqualTo(ActorRelation.NONE);
+	}
+
+	@Test
+	@DisplayName("신청자와 가족으로 묶인 이용자는 가족이고, 가족에서 빠지면 관계 없음이다")
+	void family() {
+		Patron family = patronRepository.save(MemberFixtures.activePatron(jeongdok, "MT-REL-FAMILY"));
+		Actor familyActor = Actor.patron(ANY_USER, family.getId(), jeongdok.getId());
+		jdbcTemplate.update("insert into app_user (id, login_id, role, enabled, created_at, updated_at)"
+				+ " values (-901, 'rel-test-verifier', 'LIBRARIAN', true, now(), now())");
+		jdbcTemplate.update("insert into staff (user_id, role, name, library_id, created_at, updated_at)"
+				+ " values (-901, 'LIBRARIAN', '김사서', ?, now(), now())", gangnam.getId());
+		jdbcTemplate.update("insert into family_group (id, created_at) values (-901, now())");
+		entityManager.flush();
+		for (Patron member : List.of(patron, family)) {
+			jdbcTemplate.update("insert into family_member (patron_id, family_group_id, verified_by_user_id, joined_at)"
+					+ " values (?, -901, -901, now())", member.getId());
+		}
+
+		assertThat(service.relationOf(familyActor, loanRequest)).isEqualTo(ActorRelation.FAMILY);
+		assertThat(service.receiverRelationOf(family.getId(), loanRequest)).isEqualTo(ActorRelation.FAMILY);
+		assertThat(service.receiverRelationOf(patron.getId(), loanRequest)).isEqualTo(ActorRelation.REQUESTER);
+
+		jdbcTemplate.update("delete from family_member where patron_id = ?", family.getId());
+
+		assertThat(service.relationOf(familyActor, loanRequest)).isEqualTo(ActorRelation.NONE);
 	}
 
 	@Test

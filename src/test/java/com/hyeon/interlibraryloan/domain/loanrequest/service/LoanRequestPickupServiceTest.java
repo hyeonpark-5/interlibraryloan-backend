@@ -4,6 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.hyeon.interlibraryloan.domain.book.type.ItemStatus;
+import com.hyeon.interlibraryloan.domain.family.entity.FamilyGroup;
+import com.hyeon.interlibraryloan.domain.family.entity.FamilyMember;
+import com.hyeon.interlibraryloan.domain.family.repository.FamilyGroupRepository;
+import com.hyeon.interlibraryloan.domain.family.repository.FamilyMemberRepository;
 import com.hyeon.interlibraryloan.domain.library.entity.PublicHoliday;
 import com.hyeon.interlibraryloan.domain.library.repository.PublicHolidayRepository;
 import com.hyeon.interlibraryloan.domain.loanrequest.entity.Loan;
@@ -14,8 +18,13 @@ import com.hyeon.interlibraryloan.domain.loanrequest.service.command.CheckOutLoa
 import com.hyeon.interlibraryloan.domain.loanrequest.service.command.ShipLoanCommand;
 import com.hyeon.interlibraryloan.domain.loanrequest.type.LoanRequestAction;
 import com.hyeon.interlibraryloan.domain.loanrequest.type.LoanRequestStatus;
+import com.hyeon.interlibraryloan.domain.member.entity.AppUser;
 import com.hyeon.interlibraryloan.domain.member.entity.Patron;
+import com.hyeon.interlibraryloan.domain.member.entity.Staff;
 import com.hyeon.interlibraryloan.domain.member.fixture.MemberFixtures;
+import com.hyeon.interlibraryloan.domain.member.repository.StaffRepository;
+import com.hyeon.interlibraryloan.domain.member.type.PatronStatus;
+import com.hyeon.interlibraryloan.domain.member.type.UserRole;
 import com.hyeon.interlibraryloan.global.common.Actor;
 import com.hyeon.interlibraryloan.global.common.ActorType;
 import com.hyeon.interlibraryloan.global.exception.NotFoundException;
@@ -55,6 +64,15 @@ class LoanRequestPickupServiceTest extends LoanRequestFlowTestSupport {
 	@Autowired
 	PublicHolidayRepository publicHolidayRepository;
 
+	@Autowired
+	FamilyGroupRepository familyGroupRepository;
+
+	@Autowired
+	FamilyMemberRepository familyMemberRepository;
+
+	@Autowired
+	StaffRepository staffRepository;
+
 	@BeforeEach
 	void shipAndArrive() {
 		shipmentService.ship(new ShipLoanCommand(requestId, null, null), lendingLibrarian);
@@ -63,6 +81,24 @@ class LoanRequestPickupServiceTest extends LoanRequestFlowTestSupport {
 
 	private void checkOutToRequester(Actor actor) {
 		service.checkOut(new CheckOutLoanCommand(requestId, patron.getId()), actor);
+	}
+
+	/** 신청자와 가족으로 묶인 이용자를 만든다. 가족은 다른 도서관 이용자여도 된다 */
+	private Patron familyOfRequester(PatronStatus status, LocalDate suspendedUntil) {
+		Patron family = patronRepository.save(Patron.builder()
+				.library(jeongdok)
+				.cardNumber("MT-FLOW-FAMILY")
+				.name("테스트가족")
+				.status(status)
+				.suspendedUntil(suspendedUntil)
+				.build());
+		AppUser account = appUserRepository.save(AppUser.create("flow-test-family-verifier", UserRole.LIBRARIAN));
+		Staff verifier = staffRepository.save(Staff.create(account, "김사서", gangnam));
+		FamilyGroup group = familyGroupRepository.save(FamilyGroup.create(FixedClockTestConfiguration.NOW));
+		familyMemberRepository.save(FamilyMember.join(group, patron, verifier, FixedClockTestConfiguration.NOW));
+		familyMemberRepository.save(FamilyMember.join(group, family, verifier, FixedClockTestConfiguration.NOW));
+		flushAndClear();
+		return family;
 	}
 
 	private static LocalDate june(int day) {
@@ -156,6 +192,49 @@ class LoanRequestPickupServiceTest extends LoanRequestFlowTestSupport {
 			assertRejected(() -> service.checkOut(new CheckOutLoanCommand(requestId, stranger.getId()),
 					borrowingLibrarian), Rejection.INVALID_RECEIVER);
 			assertStillArrived(3);
+		}
+
+		@Test
+		@DisplayName("BR-16 가족으로 묶인 이용자는 대신 받을 수 있고, 대출 기록에 받은 사람으로 남는다")
+		void familyReceives() {
+			Patron family = familyOfRequester(PatronStatus.ACTIVE, null);
+
+			service.checkOut(new CheckOutLoanCommand(requestId, family.getId()), borrowingLibrarian);
+			flushAndClear();
+
+			assertThat(reloadedRequest().getStatus()).isEqualTo(LoanRequestStatus.ON_LOAN);
+			Loan loan = loanRepository.findById(requestId).orElseThrow();
+			assertThat(loan.getReceivedBy().getId()).isEqualTo(family.getId());
+			assertThat(reloadedRequest().getPatron().getId()).isEqualTo(patron.getId());
+		}
+
+		@Test
+		@DisplayName("가족이어도 대출 정지 중이면 대신 받을 수 없다")
+		void suspendedFamilyCannotReceive() {
+			Patron family = familyOfRequester(PatronStatus.SUSPENDED, FixedClockTestConfiguration.TODAY);
+
+			assertRejected(() -> service.checkOut(new CheckOutLoanCommand(requestId, family.getId()),
+					borrowingLibrarian), Rejection.RECEIVER_NOT_ELIGIBLE);
+		}
+
+		@Test
+		@DisplayName("탈퇴한 가족은 대신 받을 수 없다")
+		void withdrawnFamilyCannotReceive() {
+			Patron family = familyOfRequester(PatronStatus.WITHDRAWN, null);
+
+			assertRejected(() -> service.checkOut(new CheckOutLoanCommand(requestId, family.getId()),
+					borrowingLibrarian), Rejection.RECEIVER_NOT_ELIGIBLE);
+		}
+
+		@Test
+		@DisplayName("정지 마지막 날이 지난 가족은 대신 받을 수 있다")
+		void familyReceivesAfterSuspensionEnds() {
+			Patron family = familyOfRequester(PatronStatus.SUSPENDED, FixedClockTestConfiguration.TODAY.minusDays(1));
+
+			service.checkOut(new CheckOutLoanCommand(requestId, family.getId()), borrowingLibrarian);
+			flushAndClear();
+
+			assertThat(reloadedRequest().getStatus()).isEqualTo(LoanRequestStatus.ON_LOAN);
 		}
 
 		@Test

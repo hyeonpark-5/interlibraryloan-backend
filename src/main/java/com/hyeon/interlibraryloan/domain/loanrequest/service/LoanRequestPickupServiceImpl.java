@@ -3,6 +3,8 @@ package com.hyeon.interlibraryloan.domain.loanrequest.service;
 import com.hyeon.interlibraryloan.domain.library.service.LibraryCalendarService;
 import com.hyeon.interlibraryloan.domain.loanrequest.entity.Loan;
 import com.hyeon.interlibraryloan.domain.loanrequest.entity.LoanRequest;
+import com.hyeon.interlibraryloan.domain.loanrequest.exception.LoanRequestTransitionException;
+import com.hyeon.interlibraryloan.domain.loanrequest.exception.LoanRequestTransitionException.Rejection;
 import com.hyeon.interlibraryloan.domain.loanrequest.repository.LoanRepository;
 import com.hyeon.interlibraryloan.domain.loanrequest.repository.LoanRequestRepository;
 import com.hyeon.interlibraryloan.domain.loanrequest.service.command.CheckOutLoanCommand;
@@ -11,6 +13,7 @@ import com.hyeon.interlibraryloan.domain.loanrequest.type.LoanRequestAction;
 import com.hyeon.interlibraryloan.domain.loanrequest.type.LoanRequestStatus;
 import com.hyeon.interlibraryloan.domain.member.entity.Patron;
 import com.hyeon.interlibraryloan.domain.member.repository.PatronRepository;
+import com.hyeon.interlibraryloan.domain.member.type.PatronStatus;
 import com.hyeon.interlibraryloan.global.common.Actor;
 import com.hyeon.interlibraryloan.global.exception.ErrorCode;
 import com.hyeon.interlibraryloan.global.exception.NotFoundException;
@@ -58,8 +61,27 @@ public class LoanRequestPickupServiceImpl implements LoanRequestPickupService {
 				loanRequest.getBorrowingLibrary().getId(), LocalDate.now(clock));
 
 		loanRequest.checkOut(relation, receiverRelation);
+		requireEligibleProxy(receiver, receiverRelation, LocalDate.now(clock));
 		loanRepository.save(Loan.checkOut(loanRequest, receiver, now, dueDate));
 		historyRecorder.record(loanRequest, from, LoanRequestAction.CHECK_OUT, actor, null, now);
+	}
+
+	/**
+	 * 가족이 대신 받으려면 탈퇴하지도 대출 정지 중이지도 않아야 한다.
+	 * 신청자 본인이 받는 경우에는 이 확인을 하지 않는다.
+	 */
+	private static void requireEligibleProxy(Patron receiver, ActorRelation receiverRelation, LocalDate today) {
+		if (receiverRelation != ActorRelation.FAMILY) {
+			return;
+		}
+		if (receiver.getStatus() == PatronStatus.WITHDRAWN) {
+			throw new LoanRequestTransitionException(Rejection.RECEIVER_NOT_ELIGIBLE,
+					"탈퇴한 이용자는 대신 받을 수 없습니다: " + receiver.getId());
+		}
+		if (receiver.isSuspendedOn(today)) {
+			throw new LoanRequestTransitionException(Rejection.RECEIVER_NOT_ELIGIBLE,
+					"대출 정지 중인 이용자는 대신 받을 수 없습니다: " + receiver.getId());
+		}
 	}
 
 	@Override

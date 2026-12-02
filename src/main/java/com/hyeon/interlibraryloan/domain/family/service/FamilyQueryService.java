@@ -18,4 +18,11 @@ public interface FamilyQueryService {
 	 * @throws com.hyeon.interlibraryloan.domain.family.exception.FamilyLinkException 그 가족에 소속 도서관 이용자가 없는 경우
 	 */
 	List<FamilyMemberView> familyOf(Long patronId, Actor actor);
+
+	/**
+	 * 두 이용자가 가족인가. 같은 가족 그룹에 속해 있으면 가족이다.
+	 * 같은 사람이거나 한쪽이라도 가족 그룹이 없으면 아니다.
+	 * 다른 기능이 권한을 가릴 때 쓰는 조회라 행위자를 받지 않는다.
+	 */
+	boolean isFamily(Long patronId, Long otherPatronId);
 }

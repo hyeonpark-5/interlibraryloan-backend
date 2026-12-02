@@ -1,5 +1,6 @@
 package com.hyeon.interlibraryloan.domain.loanrequest.service;
 
+import com.hyeon.interlibraryloan.domain.family.service.FamilyQueryService;
 import com.hyeon.interlibraryloan.domain.library.entity.Library;
 import com.hyeon.interlibraryloan.domain.library.repository.LibraryRepository;
 import com.hyeon.interlibraryloan.domain.loanrequest.entity.Loan;
@@ -28,6 +29,7 @@ public class ActorRelationServiceImpl implements ActorRelationService {
 
 	private final LoanRepository loanRepository;
 	private final LibraryRepository libraryRepository;
+	private final FamilyQueryService familyQueryService;
 
 	@Override
 	public ActorRelation relationOf(Actor actor, LoanRequest loanRequest) {
@@ -65,9 +67,13 @@ public class ActorRelationServiceImpl implements ActorRelationService {
 				.orElse(null);
 	}
 
-	/** 가족 그룹은 가족 단계에서 만든다. 그때까지는 가족인 사람이 없다 */
+	/** 그 이용자가 신청자와 가족으로 묶여 있는가. 이용자가 아니거나 신청자 본인이면 가족을 찾아보지 않는다 */
 	private boolean isFamilyOfRequester(Long patronId, LoanRequest loanRequest) {
-		return false;
+		Long requesterId = loanRequest.getPatron().getId();
+		if (patronId == null || patronId.equals(requesterId)) {
+			return false;
+		}
+		return familyQueryService.isFamily(patronId, requesterId);
 	}
 
 	private boolean isActorLibraryParticipating(Actor actor) {
