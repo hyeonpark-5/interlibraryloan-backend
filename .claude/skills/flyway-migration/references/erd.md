@@ -25,6 +25,7 @@
 | holding_import_progress | 소장도서정보 API를 받아올 때 생성 | 7단계 적재 |
 | loan_request, loan_request_cancellation, loan_request_history, shipment, loan | 운영 중 생성 | 2 |
 | notification_setting, family_group, family_member | 합성, 운영 중 생성 | 2.5 |
+| patron_restriction | 운영 중 생성 | 2.5 |
 | notification | 운영 중 생성 | 3 |
 | outbox_event, processed_event | 운영 중 생성 | 4 |
 | loan_request_monthly_stats | Batch 집계 | 7 |
@@ -107,6 +108,16 @@ Spring Batch 메타 테이블은 7단계에서 Flyway로 추가한다.
 - 한 사람은 그룹 하나에만 속한다 (PK가 patron_id)
 - 가족에서 빼면 행을 지운다. updated_at 없음
 - 그룹은 두 명 이상이어야 한다는 규칙은 서비스가 지킨다
+
+### 이용 제한
+
+**patron_restriction**: id bigint PK · patron_id FK NN · library_id FK (비어 있으면 모든 도서관) · reason varchar(30) NN CK(OVERDUE, UNCLAIMED) · starts_on date NN · ends_on date NN (이날까지 막힌다) · loan_request_id FK NN (근거 요청) · created_at timestamptz NN
+- UK (loan_request_id, reason). 같은 요청에서 같은 사유의 제한은 한 번만 만든다
+- CK ends_on >= starts_on
+- CK OVERDUE는 library_id가 있어야 하고 UNCLAIMED는 library_id가 비어 있어야 한다
+- 한번 만든 행은 고치지 않는다. updated_at 없음
+- 겹치는 제한은 행을 그대로 두고, 늦게 끝나는 날까지 막힌다
+- 엔티티는 근거 요청을 id로만 가진다 (요청 쪽이 제한을 부르므로 서로 의존하지 않게)
 
 ### 알림, 이벤트, 통계
 
