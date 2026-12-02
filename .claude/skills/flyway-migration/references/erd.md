@@ -24,7 +24,7 @@
 | item | API + 합성(상태, 입수일) | 1 |
 | holding_import_progress | 소장도서정보 API를 받아올 때 생성 | 7단계 적재 |
 | loan_request, loan_request_cancellation, loan_request_history, shipment, loan | 운영 중 생성 | 2 |
-| notification_setting, family_group, family_member, family_invitation | 합성, 운영 중 생성 | 2.5 |
+| notification_setting, family_group, family_member | 합성, 운영 중 생성 | 2.5 |
 | notification | 운영 중 생성 | 3 |
 | outbox_event, processed_event | 운영 중 생성 | 4 |
 | loan_request_monthly_stats | Batch 집계 | 7 |
@@ -98,12 +98,15 @@ Spring Batch 메타 테이블은 7단계에서 Flyway로 추가한다.
 
 ### 가족
 
-**family_group**: id bigint PK
+가족은 이용자끼리 초대해서 맺지 않는다. 사서가 가족관계증명서와 전원의 신분증을 확인한 뒤 연결한다. 그래서 초대 테이블이 없다.
 
-**family_member**: patron_id bigint PK FK · family_group_id FK NN · guardian boolean NN · joined_at timestamptz NN
+**family_group**: id bigint PK · created_at timestamptz NN
+- 구성원을 묶는 번호일 뿐이라 바뀌는 값이 없다. updated_at 없음
 
-**family_invitation**: id bigint PK · inviter_patron_id FK NN · invitee_patron_id FK NN CK(<> inviter) · status varchar(20) NN CK(PENDING, ACCEPTED, DECLINED, EXPIRED, CANCELLED) · expires_at timestamptz NN · responded_at timestamptz
-- 부분 UK (inviter_patron_id, invitee_patron_id) where status = 'PENDING'
+**family_member**: patron_id bigint PK FK · family_group_id FK NN · verified_by_user_id FK(staff) NN (서류를 확인하고 연결한 직원) · joined_at timestamptz NN
+- 한 사람은 그룹 하나에만 속한다 (PK가 patron_id)
+- 가족에서 빼면 행을 지운다. updated_at 없음
+- 그룹은 두 명 이상이어야 한다는 규칙은 서비스가 지킨다
 
 ### 알림, 이벤트, 통계
 
@@ -128,7 +131,6 @@ DB가 직접 지키는 규칙 (모두 Flyway SQL로만 표현 가능):
 | loan_request | CK | 요청관 <> 제공관 |
 | staff | 복합 FK + CK | 역할이 계정과 같고, 관리자 외에는 도서관 필수 |
 | loan_request_history | CK | 시스템이면 행위자 없음 |
-| family_invitation | 부분 UK | 대기 중 초대 하나 |
 | notification | 부분 UK | 같은 이벤트로 같은 사람에게 한 번 |
 | item | UK | (library_id, source_book_key) 재적재 중복 방지 |
 

@@ -18,7 +18,7 @@ com.hyeon.interlibraryloan
 │   ├── book                서지, 소장 자료
 │   ├── member              계정, 직원, 이용자
 │   ├── loanrequest         상호대차 요청, 이력, 취소, 배송, 대출
-│   ├── family              가족 그룹, 구성원, 초대 (이후)
+│   ├── family              가족 그룹, 구성원
 │   └── notification        알림 (이후)
 ├── global                  모든 기능이 함께 쓰는 것
 │   ├── config              Clock, JPA Auditing, 임시 행위자 확인, Swagger 설정
