@@ -46,7 +46,7 @@ class CorsConfigTest {
 						.header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "content-type, x-user-id"))
 				.andExpect(status().isOk())
 				.andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, origin))
-				.andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_METHODS, "GET,POST"))
+				.andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_METHODS, "GET,POST,DELETE"))
 				.andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_HEADERS, "content-type, x-user-id"))
 				.andExpect(header().string(HttpHeaders.ACCESS_CONTROL_MAX_AGE, "3600"))
 				.andExpect(header().doesNotExist(HttpHeaders.ACCESS_CONTROL_ALLOW_CREDENTIALS));
@@ -67,7 +67,7 @@ class CorsConfigTest {
 	void preflightWithOtherMethodOrHeader() throws Exception {
 		mockMvc.perform(options(PATH)
 						.header(HttpHeaders.ORIGIN, "http://localhost:5173")
-						.header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "DELETE"))
+						.header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "PUT"))
 				.andExpect(status().isForbidden());
 		mockMvc.perform(options(PATH)
 						.header(HttpHeaders.ORIGIN, "http://localhost:5173")

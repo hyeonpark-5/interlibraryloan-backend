@@ -33,7 +33,7 @@ public class CorsConfig implements WebMvcConfigurer {
 	public void addCorsMappings(CorsRegistry registry) {
 		registry.addMapping("/api/**")
 				.allowedOrigins(properties.allowedOrigins().toArray(String[]::new))
-				.allowedMethods("GET", "POST")
+				.allowedMethods("GET", "POST", "DELETE")
 				.allowedHeaders(HttpHeaders.CONTENT_TYPE, CurrentActorArgumentResolver.USER_ID_HEADER)
 				.exposedHeaders(HttpHeaders.LOCATION)
 				.allowCredentials(false)
