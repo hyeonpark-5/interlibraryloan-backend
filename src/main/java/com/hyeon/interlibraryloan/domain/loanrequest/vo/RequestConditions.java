@@ -14,6 +14,8 @@ import java.util.Set;
  * @param suspendedUntil           대출 정지 마지막 날. 정지가 아니면 null
  * @param overdueAtLendingLibrary  고른 자료의 도서관에서 빌린 책을 반납하지 않은 채 반납예정일이 지났는가.
  *                                 연체 제한은 연체 도서가 속한 도서관에만 걸린다
+ * @param restrictedAtLendingLibrary 고른 자료의 도서관에서 이용 제한 기간인가.
+ *                                 연체한 책을 반납한 뒤의 제한과 모든 도서관에 걸린 제한이 여기에 든다
  * @param activeRequestCount       이용자 기준 진행 중인 요청 수
  * @param maxActiveRequests        요청관 정책의 동시 진행 한도
  * @param sameBibInProgress        같은 서지를 이용자 기준 진행 중으로 신청해 두었는가
@@ -27,6 +29,7 @@ public record RequestConditions(
 		PatronStatus patronStatus,
 		LocalDate suspendedUntil,
 		boolean overdueAtLendingLibrary,
+		boolean restrictedAtLendingLibrary,
 		int activeRequestCount,
 		int maxActiveRequests,
 		boolean sameBibInProgress,

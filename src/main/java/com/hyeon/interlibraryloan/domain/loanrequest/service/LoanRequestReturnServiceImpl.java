@@ -19,12 +19,14 @@ import com.hyeon.interlibraryloan.domain.loanrequest.type.InspectionResult;
 import com.hyeon.interlibraryloan.domain.loanrequest.type.LoanRequestAction;
 import com.hyeon.interlibraryloan.domain.loanrequest.type.LoanRequestStatus;
 import com.hyeon.interlibraryloan.domain.loanrequest.type.ShipmentDirection;
+import com.hyeon.interlibraryloan.domain.restriction.service.PatronRestrictionService;
 import com.hyeon.interlibraryloan.global.common.Actor;
 import com.hyeon.interlibraryloan.global.exception.ErrorCode;
 import com.hyeon.interlibraryloan.global.exception.InvalidInputException;
 import com.hyeon.interlibraryloan.global.exception.NotFoundException;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -48,6 +50,7 @@ public class LoanRequestReturnServiceImpl implements LoanRequestReturnService {
 	private final LibraryRepository libraryRepository;
 	private final ActorRelationService actorRelationService;
 	private final LoanRequestHistoryRecorder historyRecorder;
+	private final PatronRestrictionService restrictionService;
 	private final Clock clock;
 
 	@Override
@@ -65,7 +68,11 @@ public class LoanRequestReturnServiceImpl implements LoanRequestReturnService {
 		}
 
 		loanRequest.checkIn(relation, command.accessoryConfirmed());
-		loanOf(loanRequest).markReturned(libraryOf(actor), now);
+		Loan loan = loanOf(loanRequest);
+		loan.markReturned(libraryOf(actor), now);
+		// 연체였으면 연체한 날수만큼 이 책의 도서관에서 제한한다. 어느 도서관에서 반납받았는지는 상관없다
+		restrictionService.restrictForOverdueReturn(loanRequest.getPatron(), loanRequest.getLendingLibrary(),
+				loanRequest.getId(), loan.getDueDate(), LocalDate.now(clock));
 		InspectionResult inspection = atLendingLibrary ? command.inspection() : null;
 		if (inspection != null) {
 			lockItemOf(loanRequest).apply(inspection.getItemEvent());

@@ -35,6 +35,9 @@ public final class LoanRequestEligibility {
 		if (conditions.overdueAtLendingLibrary()) {
 			reasons.add(RequestBlockReason.OVERDUE_AT_LENDING_LIBRARY);
 		}
+		if (conditions.restrictedAtLendingLibrary()) {
+			reasons.add(RequestBlockReason.RESTRICTED_AT_LENDING_LIBRARY);
+		}
 		if (conditions.activeRequestCount() >= conditions.maxActiveRequests()) {
 			reasons.add(RequestBlockReason.ACTIVE_LIMIT_REACHED);
 		}

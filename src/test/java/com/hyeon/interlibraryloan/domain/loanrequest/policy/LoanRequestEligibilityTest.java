@@ -25,6 +25,7 @@ class LoanRequestEligibilityTest {
 		PatronStatus patronStatus = PatronStatus.ACTIVE;
 		LocalDate suspendedUntil = null;
 		boolean overdueAtLendingLibrary = false;
+		boolean restrictedAtLendingLibrary = false;
 		int activeRequestCount = 0;
 		int maxActiveRequests = 5;
 		boolean sameBibInProgress = false;
@@ -34,8 +35,8 @@ class LoanRequestEligibilityTest {
 		Set<InterlibraryIneligibleReason> itemReasons = Set.of();
 
 		RequestConditions build() {
-			return new RequestConditions(patronStatus, suspendedUntil, overdueAtLendingLibrary, activeRequestCount,
-					maxActiveRequests, sameBibInProgress, sameLibrary, borrowingLibraryEnabled, lendingLibraryEnabled,
+			return new RequestConditions(patronStatus, suspendedUntil, overdueAtLendingLibrary,
+					restrictedAtLendingLibrary, activeRequestCount, maxActiveRequests, sameBibInProgress, sameLibrary, borrowingLibraryEnabled, lendingLibraryEnabled,
 					itemReasons, TODAY);
 		}
 	}
@@ -99,6 +100,15 @@ class LoanRequestEligibilityTest {
 		c.overdueAtLendingLibrary = true;
 
 		assertThat(evaluate(c)).containsExactly(RequestBlockReason.OVERDUE_AT_LENDING_LIBRARY);
+	}
+
+	@Test
+	@DisplayName("고른 자료의 도서관에서 이용 제한 기간이면 신청할 수 없다")
+	void restricted() {
+		Conditions c = new Conditions();
+		c.restrictedAtLendingLibrary = true;
+
+		assertThat(evaluate(c)).containsExactly(RequestBlockReason.RESTRICTED_AT_LENDING_LIBRARY);
 	}
 
 	@ParameterizedTest(name = "진행 중 {0}건, 막힘 {1}")

@@ -9,6 +9,7 @@ import com.hyeon.interlibraryloan.domain.loanrequest.repository.LoanRequestRepos
 import com.hyeon.interlibraryloan.domain.loanrequest.type.LoanRequestStatus;
 import com.hyeon.interlibraryloan.domain.loanrequest.vo.RequestConditions;
 import com.hyeon.interlibraryloan.domain.member.entity.Patron;
+import com.hyeon.interlibraryloan.domain.restriction.service.PatronRestrictionQueryService;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.HashMap;
@@ -34,6 +35,7 @@ public class RequestConditionsReader {
 	private final LibraryPolicyRepository libraryPolicyRepository;
 	private final LoanRequestRepository loanRequestRepository;
 	private final LoanRepository loanRepository;
+	private final PatronRestrictionQueryService restrictionQueryService;
 
 	/** 이용자가 이 자료를 신청할 때의 사실 */
 	public RequestConditions read(Patron patron, Item item, LocalDate today) {
@@ -54,6 +56,7 @@ public class RequestConditionsReader {
 
 		Map<Long, Integer> newBookBlockDays = new HashMap<>();
 		Map<Long, Boolean> overdue = new HashMap<>();
+		Map<Long, Boolean> restricted = new HashMap<>();
 		Map<Long, Boolean> sameBibInProgress = new HashMap<>();
 		Map<Long, RequestConditions> conditions = new LinkedHashMap<>();
 		for (Item item : items) {
@@ -64,6 +67,8 @@ public class RequestConditionsReader {
 					patron.getSuspendedUntil(),
 					overdue.computeIfAbsent(lending.getId(), libraryId ->
 							loanRepository.existsOverdueAtLendingLibrary(patron.getId(), libraryId, today)),
+					restricted.computeIfAbsent(lending.getId(), libraryId ->
+							restrictionQueryService.isRestrictedAt(patron.getId(), libraryId, today)),
 					activeCount,
 					maxActive,
 					sameBibInProgress.computeIfAbsent(bibRecordId, id ->

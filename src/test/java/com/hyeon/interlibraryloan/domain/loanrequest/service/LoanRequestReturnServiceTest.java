@@ -21,6 +21,9 @@ import com.hyeon.interlibraryloan.domain.loanrequest.type.InspectionResult;
 import com.hyeon.interlibraryloan.domain.loanrequest.type.LoanRequestAction;
 import com.hyeon.interlibraryloan.domain.loanrequest.type.LoanRequestStatus;
 import com.hyeon.interlibraryloan.domain.loanrequest.type.RequestBlockReason;
+import com.hyeon.interlibraryloan.domain.restriction.entity.PatronRestriction;
+import com.hyeon.interlibraryloan.domain.restriction.repository.PatronRestrictionRepository;
+import com.hyeon.interlibraryloan.domain.restriction.type.RestrictionReason;
 import com.hyeon.interlibraryloan.global.common.Actor;
 import com.hyeon.interlibraryloan.global.exception.InvalidInputException;
 import com.hyeon.interlibraryloan.global.exception.NotFoundException;
@@ -57,6 +60,9 @@ class LoanRequestReturnServiceTest extends LoanRequestFlowTestSupport {
 	LoanRepository loanRepository;
 
 	@Autowired
+	PatronRestrictionRepository restrictionRepository;
+
+	@Autowired
 	JdbcTemplate jdbcTemplate;
 
 	@BeforeEach
@@ -79,6 +85,12 @@ class LoanRequestReturnServiceTest extends LoanRequestFlowTestSupport {
 		MaterialType general = materialTypeRepository.findById("GENERAL").orElseThrow();
 		BibRecord bib = bibRecordRepository.save(BookFixtures.bibRecord(isbn));
 		return itemRepository.save(BookFixtures.availableItem(jeongdok, bib, general, barcode, accessoryNote));
+	}
+
+	private void assertBlocked(Item target, RequestBlockReason reason) {
+		assertThatThrownBy(() -> requestService.request(new RequestLoanCommand(target.getId()), requester))
+				.isInstanceOfSatisfying(LoanRequestBlockedException.class,
+						e -> assertThat(e.getReasons()).containsExactly(reason));
 	}
 
 	private Loan loan() {
@@ -189,19 +201,62 @@ class LoanRequestReturnServiceTest extends LoanRequestFlowTestSupport {
 		}
 
 		@Test
-		@DisplayName("BR-02 연체 중에는 그 도서관 자료를 신청할 수 없고, 반납하면 다시 신청할 수 있다")
-		void overdueBlockEndsOnReturn() {
-			// given: 반납예정일 다음 날, 아직 반납하지 않았다
-			clock.moveTo(DUE.plusDays(1));
+		@DisplayName("BR-02 연체 중에는 그 도서관 자료를 신청할 수 없고, 반납한 뒤에는 연체한 날수만큼 이용 제한으로 막힌다")
+		void overdueBlockTurnsIntoRestriction() {
+			// given: 반납예정일 사흘 뒤, 아직 반납하지 않았다
+			LocalDate returnDay = DUE.plusDays(3);
+			clock.moveTo(returnDay);
 			Item another = anotherJeongdokBook("9791190000024", "EMT-FLOW-2", null);
-			assertThatThrownBy(() -> requestService.request(new RequestLoanCommand(another.getId()), requester))
-					.isInstanceOfSatisfying(LoanRequestBlockedException.class, e -> assertThat(e.getReasons())
-							.containsExactly(RequestBlockReason.OVERDUE_AT_LENDING_LIBRARY));
+			assertBlocked(another, RequestBlockReason.OVERDUE_AT_LENDING_LIBRARY);
+
+			// when
+			checkIn(borrowingLibrarian);
+
+			// then: 반납한 날이 첫날이고 사흘째가 마지막 날이다
+			PatronRestriction restriction = restrictionRepository.findAll().getFirst();
+			assertThat(restriction.getReason()).isEqualTo(RestrictionReason.OVERDUE);
+			assertThat(restriction.getPatron().getId()).isEqualTo(patron.getId());
+			assertThat(restriction.getLibrary().getCode()).isEqualTo("MT");
+			assertThat(restriction.getLoanRequestId()).isEqualTo(requestId);
+			assertThat(restriction.getStartsOn()).isEqualTo(returnDay);
+			assertThat(restriction.getEndsOn()).isEqualTo(returnDay.plusDays(2));
+			assertBlocked(another, RequestBlockReason.RESTRICTED_AT_LENDING_LIBRARY);
+			clock.moveTo(returnDay.plusDays(2));
+			assertBlocked(another, RequestBlockReason.RESTRICTED_AT_LENDING_LIBRARY);
+			clock.moveTo(returnDay.plusDays(3));
+			assertThat(requestService.request(new RequestLoanCommand(another.getId()), requester)).isNotNull();
+		}
+
+		@Test
+		@DisplayName("연체 제한은 연체한 책의 도서관에만 걸린다. 다른 도서관에서 반납받아도 같고, 다른 도서관 자료는 신청할 수 있다")
+		void restrictionOnlyAtLendingLibrary() {
+			// given
+			clock.moveTo(DUE.plusDays(2));
+			MaterialType general = materialTypeRepository.findById("GENERAL").orElseThrow();
+			BibRecord bib = bibRecordRepository.save(BookFixtures.bibRecord("9791190000031"));
+			Item gangdongBook = itemRepository.save(BookFixtures.availableItem(gangdong, bib, general, "EMB-FLOW-1"));
+
+			// when: 강동도서관에서 반납받았다
+			checkIn(otherLibrarian);
+
+			// then
+			assertThat(restrictionRepository.findAll()).singleElement()
+					.satisfies(restriction -> assertThat(restriction.getLibrary().getCode()).isEqualTo("MT"));
+			assertThat(requestService.request(new RequestLoanCommand(gangdongBook.getId()), requester)).isNotNull();
+		}
+
+		@Test
+		@DisplayName("반납예정일까지 반납하면 이용 제한이 생기지 않는다")
+		void noRestrictionWhenReturnedInTime() {
+			// given
+			clock.moveTo(DUE);
+			Item another = anotherJeongdokBook("9791190000024", "EMT-FLOW-2", null);
 
 			// when
 			checkIn(borrowingLibrarian);
 
 			// then
+			assertThat(restrictionRepository.findAll()).isEmpty();
 			assertThat(requestService.request(new RequestLoanCommand(another.getId()), requester)).isNotNull();
 		}
 
