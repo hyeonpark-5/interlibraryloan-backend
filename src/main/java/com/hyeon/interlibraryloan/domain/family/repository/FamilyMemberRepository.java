@@ -1,6 +1,7 @@
 package com.hyeon.interlibraryloan.domain.family.repository;
 
 import com.hyeon.interlibraryloan.domain.family.entity.FamilyMember;
+import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
@@ -17,4 +18,18 @@ public interface FamilyMemberRepository extends JpaRepository<FamilyMember, Long
 			  and m.familyGroup = o.familyGroup
 			""")
 	boolean existsInSameGroup(Long patronId, Long otherPatronId);
+
+	/** 그 그룹의 구성원을 이용자, 소속 도서관과 함께 읽는다. 연결된 순서다 */
+	@Query("""
+			select m from FamilyMember m
+			join fetch m.patron p
+			join fetch p.library
+			where m.familyGroup.id = :familyGroupId
+			order by m.joinedAt, m.patronId
+			""")
+	List<FamilyMember> findWithPatronByFamilyGroupId(Long familyGroupId);
+
+	/** 그 그룹 구성원의 이용자 id */
+	@Query("select m.patronId from FamilyMember m where m.familyGroup.id = :familyGroupId")
+	List<Long> findPatronIdsByFamilyGroupId(Long familyGroupId);
 }

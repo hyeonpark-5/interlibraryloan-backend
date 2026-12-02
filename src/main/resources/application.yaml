@@ -12,6 +12,9 @@ app:
     allowed-origins:
       - http://localhost:5173
       - http://localhost:3000
+  family:
+    # 한 가족에 묶을 수 있는 최대 인원. 실수로 너무 많은 사람을 묶는 일을 막는 값이다
+    max-members: 10
 
 # 소장도서정보 API (공공데이터포털). 서비스 키는 환경 변수로만 넣는다.
 holding-api:

@@ -24,6 +24,7 @@ public enum ErrorCode {
 	BOOK_NOT_FOUND(HttpStatus.NOT_FOUND, "책을 찾을 수 없습니다"),
 	ITEM_NOT_FOUND(HttpStatus.NOT_FOUND, "자료를 찾을 수 없습니다"),
 	PATRON_NOT_FOUND(HttpStatus.NOT_FOUND, "이용자를 찾을 수 없습니다"),
+	FAMILY_NOT_FOUND(HttpStatus.NOT_FOUND, "가족으로 묶여 있지 않은 이용자입니다"),
 
 	// 상호대차 요청
 	LOAN_REQUEST_BLOCKED(HttpStatus.UNPROCESSABLE_CONTENT, "상호대차를 신청할 수 없습니다"),
@@ -32,7 +33,13 @@ public enum ErrorCode {
 	CANCEL_REASON_NOT_ALLOWED(HttpStatus.FORBIDDEN, "고를 수 없는 취소 사유입니다"),
 	INVALID_RECEIVER(HttpStatus.UNPROCESSABLE_CONTENT, "신청자 본인이나 가족에게만 대출할 수 있습니다"),
 	PICKUP_DEADLINE_NOT_PASSED(HttpStatus.CONFLICT, "수령 기한이 아직 지나지 않았습니다"),
-	ACCESSORY_NOT_CONFIRMED(HttpStatus.UNPROCESSABLE_CONTENT, "부록을 확인해야 반납받을 수 있습니다");
+	ACCESSORY_NOT_CONFIRMED(HttpStatus.UNPROCESSABLE_CONTENT, "부록을 확인해야 반납받을 수 있습니다"),
+
+	// 가족
+	FAMILY_NOT_PERMITTED(HttpStatus.FORBIDDEN, "이 가족을 다룰 수 없는 사서입니다"),
+	FAMILY_GROUP_CONFLICT(HttpStatus.CONFLICT, "서로 다른 가족에 속한 이용자를 함께 묶을 수 없습니다"),
+	FAMILY_MEMBER_NOT_ELIGIBLE(HttpStatus.UNPROCESSABLE_CONTENT, "가족으로 묶을 수 없는 이용자입니다"),
+	FAMILY_SIZE_EXCEEDED(HttpStatus.UNPROCESSABLE_CONTENT, "한 가족에 묶을 수 있는 인원을 넘었습니다");
 
 	private final HttpStatus status;
 

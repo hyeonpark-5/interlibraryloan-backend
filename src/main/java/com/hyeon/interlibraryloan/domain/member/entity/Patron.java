@@ -87,4 +87,16 @@ public class Patron extends BaseTimeEntity {
 		}
 		this.appUser = appUser;
 	}
+
+	/**
+	 * 그날 대출 정지 중인가. 정지 마지막 날까지 정지다.
+	 * 마지막 날이 지났는데 상태가 아직 정지로 남아 있으면 정지가 아닌 것으로 본다. 상태 정리는 배치의 몫이다.
+	 * 정지인데 마지막 날이 없으면 기한 없는 정지로 본다.
+	 */
+	public boolean isSuspendedOn(LocalDate today) {
+		if (status != PatronStatus.SUSPENDED) {
+			return false;
+		}
+		return suspendedUntil == null || !today.isAfter(suspendedUntil);
+	}
 }
