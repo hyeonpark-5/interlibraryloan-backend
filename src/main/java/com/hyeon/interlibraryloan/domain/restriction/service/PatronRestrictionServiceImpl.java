@@ -4,8 +4,12 @@ import com.hyeon.interlibraryloan.domain.library.entity.Library;
 import com.hyeon.interlibraryloan.domain.member.entity.Patron;
 import com.hyeon.interlibraryloan.domain.restriction.entity.PatronRestriction;
 import com.hyeon.interlibraryloan.domain.restriction.repository.PatronRestrictionRepository;
+import com.hyeon.interlibraryloan.domain.restriction.type.RestrictionReason;
+import com.hyeon.interlibraryloan.global.config.RestrictionProperties;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
@@ -20,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class PatronRestrictionServiceImpl implements PatronRestrictionService {
 
 	private final PatronRestrictionRepository restrictionRepository;
+	private final RestrictionProperties properties;
 	private final Clock clock;
 
 	@Override
@@ -36,5 +41,30 @@ public class PatronRestrictionServiceImpl implements PatronRestrictionService {
 		restrictionRepository.save(PatronRestriction.overdue(patron, lendingLibrary, loanRequestId, returnedOn,
 				returnedOn.plusDays(overdueDays - 1L), clock.instant()));
 		return overdueDays;
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public Instant unclaimedCountingSince(Long patronId) {
+		Objects.requireNonNull(patronId, "patronId");
+		Instant windowStart = ZonedDateTime.now(clock)
+				.minusMonths(properties.unclaimed().windowMonths())
+				.toInstant();
+		return restrictionRepository.findLastCreatedAt(patronId, RestrictionReason.UNCLAIMED)
+				.filter(lastRestrictedAt -> lastRestrictedAt.isAfter(windowStart))
+				.orElse(windowStart);
+	}
+
+	@Override
+	@Transactional
+	public boolean restrictIfRepeatedlyUnclaimed(Patron patron, Long loanRequestId, long unclaimedCount) {
+		if (unclaimedCount < properties.unclaimed().threshold()) {
+			return false;
+		}
+		LocalDate today = LocalDate.now(clock);
+		// 오늘이 첫날이므로 마지막 날은 제한 날수에서 하루를 뺀 만큼 뒤다
+		restrictionRepository.save(PatronRestriction.unclaimed(patron, loanRequestId, today,
+				today.plusDays(properties.unclaimed().blockDays() - 1L), clock.instant()));
+		return true;
 	}
 }

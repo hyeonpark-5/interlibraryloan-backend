@@ -17,6 +17,7 @@ public enum RequestBlockReason {
 	PATRON_SUSPENDED("대출 정지 기간에는 신청할 수 없습니다"),
 	OVERDUE_AT_LENDING_LIBRARY("이 도서관에서 빌린 책이 연체 중이라 이 도서관 자료는 신청할 수 없습니다"),
 	RESTRICTED_AT_LENDING_LIBRARY("이 도서관에서 이용이 제한된 기간이라 이 도서관 자료는 신청할 수 없습니다"),
+	RESTRICTED_FOR_UNCLAIMED("도착한 책을 여러 번 찾아가지 않아 상호대차 신청이 제한된 기간입니다"),
 	ACTIVE_LIMIT_REACHED("동시에 진행할 수 있는 상호대차 건수를 모두 채웠습니다"),
 	SAME_BIB_IN_PROGRESS("같은 책을 이미 신청해 진행 중입니다"),
 	SAME_LIBRARY("소속 도서관의 자료는 상호대차로 신청할 수 없습니다"),

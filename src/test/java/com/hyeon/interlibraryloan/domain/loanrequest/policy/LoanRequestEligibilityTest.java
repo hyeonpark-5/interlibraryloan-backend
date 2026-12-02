@@ -26,6 +26,7 @@ class LoanRequestEligibilityTest {
 		LocalDate suspendedUntil = null;
 		boolean overdueAtLendingLibrary = false;
 		boolean restrictedAtLendingLibrary = false;
+		boolean restrictedForUnclaimed = false;
 		int activeRequestCount = 0;
 		int maxActiveRequests = 5;
 		boolean sameBibInProgress = false;
@@ -36,7 +37,7 @@ class LoanRequestEligibilityTest {
 
 		RequestConditions build() {
 			return new RequestConditions(patronStatus, suspendedUntil, overdueAtLendingLibrary,
-					restrictedAtLendingLibrary, activeRequestCount, maxActiveRequests, sameBibInProgress, sameLibrary, borrowingLibraryEnabled, lendingLibraryEnabled,
+					restrictedAtLendingLibrary, restrictedForUnclaimed, activeRequestCount, maxActiveRequests, sameBibInProgress, sameLibrary, borrowingLibraryEnabled, lendingLibraryEnabled,
 					itemReasons, TODAY);
 		}
 	}
@@ -109,6 +110,15 @@ class LoanRequestEligibilityTest {
 		c.restrictedAtLendingLibrary = true;
 
 		assertThat(evaluate(c)).containsExactly(RequestBlockReason.RESTRICTED_AT_LENDING_LIBRARY);
+	}
+
+	@Test
+	@DisplayName("도착한 책을 여러 번 찾아가지 않아 제한된 기간이면 신청할 수 없다")
+	void restrictedForUnclaimed() {
+		Conditions c = new Conditions();
+		c.restrictedForUnclaimed = true;
+
+		assertThat(evaluate(c)).containsExactly(RequestBlockReason.RESTRICTED_FOR_UNCLAIMED);
 	}
 
 	@ParameterizedTest(name = "진행 중 {0}건, 막힘 {1}")

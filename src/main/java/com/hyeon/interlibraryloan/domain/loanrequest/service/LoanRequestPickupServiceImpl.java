@@ -6,6 +6,7 @@ import com.hyeon.interlibraryloan.domain.loanrequest.entity.LoanRequest;
 import com.hyeon.interlibraryloan.domain.loanrequest.exception.LoanRequestTransitionException;
 import com.hyeon.interlibraryloan.domain.loanrequest.exception.LoanRequestTransitionException.Rejection;
 import com.hyeon.interlibraryloan.domain.loanrequest.repository.LoanRepository;
+import com.hyeon.interlibraryloan.domain.loanrequest.repository.LoanRequestHistoryRepository;
 import com.hyeon.interlibraryloan.domain.loanrequest.repository.LoanRequestRepository;
 import com.hyeon.interlibraryloan.domain.loanrequest.service.command.CheckOutLoanCommand;
 import com.hyeon.interlibraryloan.domain.loanrequest.type.ActorRelation;
@@ -14,6 +15,7 @@ import com.hyeon.interlibraryloan.domain.loanrequest.type.LoanRequestStatus;
 import com.hyeon.interlibraryloan.domain.member.entity.Patron;
 import com.hyeon.interlibraryloan.domain.member.repository.PatronRepository;
 import com.hyeon.interlibraryloan.domain.member.type.PatronStatus;
+import com.hyeon.interlibraryloan.domain.restriction.service.PatronRestrictionService;
 import com.hyeon.interlibraryloan.global.common.Actor;
 import com.hyeon.interlibraryloan.global.exception.ErrorCode;
 import com.hyeon.interlibraryloan.global.exception.NotFoundException;
@@ -42,6 +44,8 @@ public class LoanRequestPickupServiceImpl implements LoanRequestPickupService {
 	private final ActorRelationService actorRelationService;
 	private final LibraryCalendarService libraryCalendarService;
 	private final LoanRequestHistoryRecorder historyRecorder;
+	private final LoanRequestHistoryRepository historyRepository;
+	private final PatronRestrictionService restrictionService;
 	private final Clock clock;
 
 	@Override
@@ -95,6 +99,20 @@ public class LoanRequestPickupServiceImpl implements LoanRequestPickupService {
 
 		loanRequest.expirePickup(relation, LocalDate.now(clock));
 		historyRecorder.record(loanRequest, from, LoanRequestAction.EXPIRE_PICKUP, actor, null, clock.instant());
+		restrictIfRepeatedlyUnclaimed(loanRequest);
+	}
+
+	/**
+	 * 미수령이 거듭됐으면 신청을 제한한다. 방금 남긴 이력까지 센다.
+	 * 이용자 행을 잠가, 같은 이용자의 두 요청이 동시에 미수령 처리돼도 횟수를 놓치지 않게 한다.
+	 */
+	private void restrictIfRepeatedlyUnclaimed(LoanRequest loanRequest) {
+		Long patronId = loanRequest.getPatron().getId();
+		Patron patron = patronRepository.findByIdForUpdate(patronId)
+				.orElseThrow(() -> new IllegalStateException("신청자가 없습니다: " + patronId));
+		long unclaimedCount = historyRepository.countUnclaimedSince(patronId,
+				restrictionService.unclaimedCountingSince(patronId));
+		restrictionService.restrictIfRepeatedlyUnclaimed(patron, loanRequest.getId(), unclaimedCount);
 	}
 
 	private LoanRequest lock(Long loanRequestId) {

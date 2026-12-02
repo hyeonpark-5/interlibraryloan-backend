@@ -3,6 +3,10 @@ package com.hyeon.interlibraryloan.domain.loanrequest.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.hyeon.interlibraryloan.domain.book.entity.BibRecord;
+import com.hyeon.interlibraryloan.domain.book.entity.Item;
+import com.hyeon.interlibraryloan.domain.book.entity.MaterialType;
+import com.hyeon.interlibraryloan.domain.book.fixture.BookFixtures;
 import com.hyeon.interlibraryloan.domain.book.type.ItemStatus;
 import com.hyeon.interlibraryloan.domain.family.entity.FamilyGroup;
 import com.hyeon.interlibraryloan.domain.family.entity.FamilyMember;
@@ -12,12 +16,15 @@ import com.hyeon.interlibraryloan.domain.library.entity.PublicHoliday;
 import com.hyeon.interlibraryloan.domain.library.repository.PublicHolidayRepository;
 import com.hyeon.interlibraryloan.domain.loanrequest.entity.Loan;
 import com.hyeon.interlibraryloan.domain.loanrequest.entity.LoanRequest;
+import com.hyeon.interlibraryloan.domain.loanrequest.exception.LoanRequestBlockedException;
 import com.hyeon.interlibraryloan.domain.loanrequest.exception.LoanRequestTransitionException.Rejection;
 import com.hyeon.interlibraryloan.domain.loanrequest.repository.LoanRepository;
 import com.hyeon.interlibraryloan.domain.loanrequest.service.command.CheckOutLoanCommand;
+import com.hyeon.interlibraryloan.domain.loanrequest.service.command.RequestLoanCommand;
 import com.hyeon.interlibraryloan.domain.loanrequest.service.command.ShipLoanCommand;
 import com.hyeon.interlibraryloan.domain.loanrequest.type.LoanRequestAction;
 import com.hyeon.interlibraryloan.domain.loanrequest.type.LoanRequestStatus;
+import com.hyeon.interlibraryloan.domain.loanrequest.type.RequestBlockReason;
 import com.hyeon.interlibraryloan.domain.member.entity.AppUser;
 import com.hyeon.interlibraryloan.domain.member.entity.Patron;
 import com.hyeon.interlibraryloan.domain.member.entity.Staff;
@@ -25,6 +32,9 @@ import com.hyeon.interlibraryloan.domain.member.fixture.MemberFixtures;
 import com.hyeon.interlibraryloan.domain.member.repository.StaffRepository;
 import com.hyeon.interlibraryloan.domain.member.type.PatronStatus;
 import com.hyeon.interlibraryloan.domain.member.type.UserRole;
+import com.hyeon.interlibraryloan.domain.restriction.entity.PatronRestriction;
+import com.hyeon.interlibraryloan.domain.restriction.repository.PatronRestrictionRepository;
+import com.hyeon.interlibraryloan.domain.restriction.type.RestrictionReason;
 import com.hyeon.interlibraryloan.global.common.Actor;
 import com.hyeon.interlibraryloan.global.common.ActorType;
 import com.hyeon.interlibraryloan.global.exception.NotFoundException;
@@ -73,6 +83,9 @@ class LoanRequestPickupServiceTest extends LoanRequestFlowTestSupport {
 	@Autowired
 	StaffRepository staffRepository;
 
+	@Autowired
+	PatronRestrictionRepository restrictionRepository;
+
 	@BeforeEach
 	void shipAndArrive() {
 		shipmentService.ship(new ShipLoanCommand(requestId, null, null), lendingLibrarian);
@@ -101,8 +114,47 @@ class LoanRequestPickupServiceTest extends LoanRequestFlowTestSupport {
 		return family;
 	}
 
+	/**
+	 * 신청자가 정독도서관의 다른 책을 신청해 그날 도착했고, 찾아가지 않아 스무 날 뒤에 미수령으로 처리됐다.
+	 *
+	 * @param sequence 책을 구별하는 번호. 테스트 안에서 겹치지 않게 준다
+	 * @return 미수령으로 처리된 요청의 id
+	 */
+	private Long leaveUnclaimed(int sequence, LocalDate arrivedOn) {
+		clock.moveTo(arrivedOn);
+		Long loanRequestId = requestService.request(
+				new RequestLoanCommand(anotherJeongdokBook(sequence).getId()), requester).loanRequestId();
+		shipmentService.ship(new ShipLoanCommand(loanRequestId, null, null), lendingLibrarian);
+		shipmentService.arrive(loanRequestId, borrowingLibrarian);
+		clock.moveTo(arrivedOn.plusDays(20));
+		service.expirePickup(loanRequestId, Actor.system());
+		return loanRequestId;
+	}
+
+	private Item anotherJeongdokBook(int sequence) {
+		MaterialType general = materialTypeRepository.findById("GENERAL").orElseThrow();
+		BibRecord bib = bibRecordRepository.save(BookFixtures.bibRecord(isbn(sequence)));
+		return itemRepository.save(BookFixtures.availableItem(jeongdok, bib, general, "EMT-UNCLAIMED-" + sequence));
+	}
+
+	/** 번호마다 다른, 검증 숫자가 맞는 ISBN */
+	private static String isbn(int sequence) {
+		String body = "979119000%03d".formatted(100 + sequence);
+		int sum = 0;
+		for (int i = 0; i < body.length(); i++) {
+			sum += (body.charAt(i) - '0') * (i % 2 == 0 ? 1 : 3);
+		}
+		return body + (10 - sum % 10) % 10;
+	}
+
 	private static LocalDate june(int day) {
 		return LocalDate.of(2098, 6, day);
+	}
+
+	private void assertBlockedForUnclaimed(Item target) {
+		assertThatThrownBy(() -> requestService.request(new RequestLoanCommand(target.getId()), requester))
+				.isInstanceOfSatisfying(LoanRequestBlockedException.class, e -> assertThat(e.getReasons())
+						.containsExactly(RequestBlockReason.RESTRICTED_FOR_UNCLAIMED));
 	}
 
 	private void assertStillArrived(int expectedHistoryRows) {
@@ -320,6 +372,72 @@ class LoanRequestPickupServiceTest extends LoanRequestFlowTestSupport {
 
 			assertThat(reloadedRequest().getStatus()).isEqualTo(LoanRequestStatus.UNCLAIMED);
 			assertThat(history()).last().satisfies(row -> assertThat(row.getActorType()).isEqualTo(ActorType.LIBRARIAN));
+		}
+
+		@Test
+		@DisplayName("최근 1년에 세 번째로 찾아가지 않으면 그날부터 30일 동안 모든 도서관 자료를 신청할 수 없다")
+		void thirdUnclaimedRestricts() {
+			// given: 두 번 찾아가지 않았다. 아직 제한은 없다
+			clock.moveTo(PICKUP_DUE.plusDays(1));
+			service.expirePickup(requestId, Actor.system());
+			leaveUnclaimed(1, june(11));
+			assertThat(restrictionRepository.findAll()).isEmpty();
+
+			// when: 7월 2일에 도착한 책을 7월 22일에 미수령으로 처리했다
+			Long third = leaveUnclaimed(2, LocalDate.of(2098, 7, 2));
+
+			// then: 7월 22일이 첫날이고 8월 20일이 30일째다
+			PatronRestriction restriction = restrictionRepository.findAll().getFirst();
+			assertThat(restriction.getReason()).isEqualTo(RestrictionReason.UNCLAIMED);
+			assertThat(restriction.getPatron().getId()).isEqualTo(patron.getId());
+			assertThat(restriction.getLibrary()).isNull();
+			assertThat(restriction.getLoanRequestId()).isEqualTo(third);
+			assertThat(restriction.getStartsOn()).isEqualTo(LocalDate.of(2098, 7, 22));
+			assertThat(restriction.getEndsOn()).isEqualTo(LocalDate.of(2098, 8, 20));
+			Item jeongdokBook = anotherJeongdokBook(3);
+			Item gangdongBook = itemRepository.save(BookFixtures.availableItem(gangdong,
+					bibRecordRepository.save(BookFixtures.bibRecord(isbn(4))),
+					materialTypeRepository.findById("GENERAL").orElseThrow(), "EMB-UNCLAIMED-4"));
+			assertBlockedForUnclaimed(jeongdokBook);
+			assertBlockedForUnclaimed(gangdongBook);
+			clock.moveTo(LocalDate.of(2098, 8, 20));
+			assertBlockedForUnclaimed(jeongdokBook);
+			clock.moveTo(LocalDate.of(2098, 8, 21));
+			assertThat(requestService.request(new RequestLoanCommand(jeongdokBook.getId()), requester)).isNotNull();
+		}
+
+		@Test
+		@DisplayName("제한을 받은 뒤에는 미수령을 0번부터 다시 센다. 제한이 끝나고 한 번 더 찾아가지 않아도 제한되지 않는다")
+		void countRestartsAfterRestriction() {
+			// given: 세 번 찾아가지 않아 7월 22일부터 8월 20일까지 제한됐다
+			clock.moveTo(PICKUP_DUE.plusDays(1));
+			service.expirePickup(requestId, Actor.system());
+			leaveUnclaimed(1, june(11));
+			leaveUnclaimed(2, LocalDate.of(2098, 7, 2));
+			assertThat(restrictionRepository.findAll()).hasSize(1);
+
+			// when: 제한이 끝난 뒤 신청한 책을 또 찾아가지 않았다
+			leaveUnclaimed(3, LocalDate.of(2098, 8, 21));
+
+			// then: 제한은 처음 것 하나뿐이고, 다시 신청할 수 있다
+			assertThat(restrictionRepository.findAll()).hasSize(1);
+			assertThat(requestService.request(
+					new RequestLoanCommand(anotherJeongdokBook(4).getId()), requester)).isNotNull();
+		}
+
+		@Test
+		@DisplayName("1년이 넘은 미수령은 세지 않는다")
+		void unclaimedOlderThanWindowNotCounted() {
+			// given: 2098년 6월 10일에 한 번 찾아가지 않았다
+			clock.moveTo(PICKUP_DUE.plusDays(1));
+			service.expirePickup(requestId, Actor.system());
+
+			// when: 1년이 더 지난 2099년 7월에 두 번 찾아가지 않았다
+			leaveUnclaimed(1, LocalDate.of(2099, 6, 11));
+			leaveUnclaimed(2, LocalDate.of(2099, 7, 2));
+
+			// then
+			assertThat(restrictionRepository.findAll()).isEmpty();
 		}
 
 		@Test

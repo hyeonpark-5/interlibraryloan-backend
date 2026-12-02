@@ -53,6 +53,7 @@ public class RequestConditionsReader {
 		Set<LoanRequestStatus> active = LoanRequestStatus.patronActiveStatuses();
 		int activeCount = Math.toIntExact(loanRequestRepository.countByPatronIdAndStatusIn(patron.getId(), active));
 		int maxActive = policyOf(borrowing).getMaxActiveRequests();
+		boolean restrictedForUnclaimed = restrictionQueryService.isRestrictedForUnclaimed(patron.getId(), today);
 
 		Map<Long, Integer> newBookBlockDays = new HashMap<>();
 		Map<Long, Boolean> overdue = new HashMap<>();
@@ -69,6 +70,7 @@ public class RequestConditionsReader {
 							loanRepository.existsOverdueAtLendingLibrary(patron.getId(), libraryId, today)),
 					restricted.computeIfAbsent(lending.getId(), libraryId ->
 							restrictionQueryService.isRestrictedAt(patron.getId(), libraryId, today)),
+					restrictedForUnclaimed,
 					activeCount,
 					maxActive,
 					sameBibInProgress.computeIfAbsent(bibRecordId, id ->

@@ -118,11 +118,11 @@ class PatronRestrictionRepositoryTest {
 		savedOverdue();
 
 		// when, then
-		assertThat(restrictionRepository.existsActiveAt(patron.getId(), jeongdok.getId(), FIRST_DAY.minusDays(1)))
+		assertThat(restrictionRepository.existsActiveAtLibrary(patron.getId(), jeongdok.getId(), FIRST_DAY.minusDays(1)))
 				.isFalse();
-		assertThat(restrictionRepository.existsActiveAt(patron.getId(), jeongdok.getId(), FIRST_DAY)).isTrue();
-		assertThat(restrictionRepository.existsActiveAt(patron.getId(), jeongdok.getId(), LAST_DAY)).isTrue();
-		assertThat(restrictionRepository.existsActiveAt(patron.getId(), jeongdok.getId(), LAST_DAY.plusDays(1)))
+		assertThat(restrictionRepository.existsActiveAtLibrary(patron.getId(), jeongdok.getId(), FIRST_DAY)).isTrue();
+		assertThat(restrictionRepository.existsActiveAtLibrary(patron.getId(), jeongdok.getId(), LAST_DAY)).isTrue();
+		assertThat(restrictionRepository.existsActiveAtLibrary(patron.getId(), jeongdok.getId(), LAST_DAY.plusDays(1)))
 				.isFalse();
 	}
 
@@ -134,22 +134,43 @@ class PatronRestrictionRepositoryTest {
 		Patron other = patronRepository.save(MemberFixtures.activePatron(gangnam, "RES-0002"));
 
 		// when, then
-		assertThat(restrictionRepository.existsActiveAt(patron.getId(), another.getId(), FIRST_DAY)).isFalse();
-		assertThat(restrictionRepository.existsActiveAt(other.getId(), jeongdok.getId(), FIRST_DAY)).isFalse();
+		assertThat(restrictionRepository.existsActiveAtLibrary(patron.getId(), another.getId(), FIRST_DAY)).isFalse();
+		assertThat(restrictionRepository.existsActiveAtLibrary(other.getId(), jeongdok.getId(), FIRST_DAY)).isFalse();
 	}
 
 	@Test
-	@DisplayName("미수령 제한은 모든 도서관에 걸린다")
-	void unclaimedRestrictionAtEveryLibrary() {
+	@DisplayName("미수령 제한은 사유로 찾고, 도서관에 걸린 제한으로는 잡히지 않는다")
+	void unclaimedRestrictionFoundByReason() {
 		// given
 		restrictionRepository.saveAndFlush(PatronRestriction.unclaimed(
 				patron, loanRequest.getId(), FIRST_DAY, LAST_DAY, NOW));
 
 		// when, then
-		assertThat(restrictionRepository.existsActiveAt(patron.getId(), jeongdok.getId(), FIRST_DAY)).isTrue();
-		assertThat(restrictionRepository.existsActiveAt(patron.getId(), another.getId(), LAST_DAY)).isTrue();
-		assertThat(restrictionRepository.existsActiveAt(patron.getId(), another.getId(), LAST_DAY.plusDays(1)))
+		assertThat(restrictionRepository.existsActiveByReason(patron.getId(), RestrictionReason.UNCLAIMED,
+				FIRST_DAY.minusDays(1))).isFalse();
+		assertThat(restrictionRepository.existsActiveByReason(patron.getId(), RestrictionReason.UNCLAIMED, FIRST_DAY))
+				.isTrue();
+		assertThat(restrictionRepository.existsActiveByReason(patron.getId(), RestrictionReason.UNCLAIMED, LAST_DAY))
+				.isTrue();
+		assertThat(restrictionRepository.existsActiveByReason(patron.getId(), RestrictionReason.UNCLAIMED,
+				LAST_DAY.plusDays(1))).isFalse();
+		assertThat(restrictionRepository.existsActiveByReason(patron.getId(), RestrictionReason.OVERDUE, FIRST_DAY))
 				.isFalse();
+		assertThat(restrictionRepository.existsActiveAtLibrary(patron.getId(), jeongdok.getId(), FIRST_DAY))
+				.isFalse();
+	}
+
+	@Test
+	@DisplayName("마지막으로 제한받은 시각은 사유별로 찾고, 받은 적이 없으면 비어 있다")
+	void lastCreatedAtByReason() {
+		// given
+		savedOverdue();
+
+		// when, then
+		assertThat(restrictionRepository.findLastCreatedAt(patron.getId(), RestrictionReason.OVERDUE))
+				.contains(NOW);
+		assertThat(restrictionRepository.findLastCreatedAt(patron.getId(), RestrictionReason.UNCLAIMED))
+				.isEmpty();
 	}
 
 	@Test

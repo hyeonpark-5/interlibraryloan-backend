@@ -1,6 +1,7 @@
 package com.hyeon.interlibraryloan.domain.restriction.service;
 
 import com.hyeon.interlibraryloan.domain.restriction.repository.PatronRestrictionRepository;
+import com.hyeon.interlibraryloan.domain.restriction.type.RestrictionReason;
 import java.time.LocalDate;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
@@ -22,6 +23,13 @@ public class PatronRestrictionQueryServiceImpl implements PatronRestrictionQuery
 		Objects.requireNonNull(patronId, "patronId");
 		Objects.requireNonNull(libraryId, "libraryId");
 		Objects.requireNonNull(today, "today");
-		return restrictionRepository.existsActiveAt(patronId, libraryId, today);
+		return restrictionRepository.existsActiveAtLibrary(patronId, libraryId, today);
+	}
+
+	@Override
+	public boolean isRestrictedForUnclaimed(Long patronId, LocalDate today) {
+		Objects.requireNonNull(patronId, "patronId");
+		Objects.requireNonNull(today, "today");
+		return restrictionRepository.existsActiveByReason(patronId, RestrictionReason.UNCLAIMED, today);
 	}
 }

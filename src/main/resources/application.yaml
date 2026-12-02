@@ -15,6 +15,15 @@ app:
   family:
     # 한 가족에 묶을 수 있는 최대 인원. 실수로 너무 많은 사람을 묶는 일을 막는 값이다
     max-members: 10
+  restriction:
+    # 도착한 책을 찾아가지 않았을 때의 제한
+    unclaimed:
+      # 몇 번째 미수령에서 제한하는가
+      threshold: 3
+      # 최근 몇 달의 미수령을 세는가
+      window-months: 12
+      # 며칠 동안 제한하는가. 미수령 처리한 날이 첫날이다
+      block-days: 30
 
 # 소장도서정보 API (공공데이터포털). 서비스 키는 환경 변수로만 넣는다.
 holding-api:

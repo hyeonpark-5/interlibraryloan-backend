@@ -15,7 +15,8 @@ import java.util.Set;
  * @param overdueAtLendingLibrary  고른 자료의 도서관에서 빌린 책을 반납하지 않은 채 반납예정일이 지났는가.
  *                                 연체 제한은 연체 도서가 속한 도서관에만 걸린다
  * @param restrictedAtLendingLibrary 고른 자료의 도서관에서 이용 제한 기간인가.
- *                                 연체한 책을 반납한 뒤의 제한과 모든 도서관에 걸린 제한이 여기에 든다
+ *                                 연체한 책을 반납한 뒤의 제한이 여기에 든다
+ * @param restrictedForUnclaimed  도착한 책을 여러 번 찾아가지 않아 제한된 기간인가. 모든 도서관에 걸린다
  * @param activeRequestCount       이용자 기준 진행 중인 요청 수
  * @param maxActiveRequests        요청관 정책의 동시 진행 한도
  * @param sameBibInProgress        같은 서지를 이용자 기준 진행 중으로 신청해 두었는가
@@ -30,6 +31,7 @@ public record RequestConditions(
 		LocalDate suspendedUntil,
 		boolean overdueAtLendingLibrary,
 		boolean restrictedAtLendingLibrary,
+		boolean restrictedForUnclaimed,
 		int activeRequestCount,
 		int maxActiveRequests,
 		boolean sameBibInProgress,

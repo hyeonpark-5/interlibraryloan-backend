@@ -8,8 +8,13 @@ import java.time.LocalDate;
 public interface PatronRestrictionQueryService {
 
 	/**
-	 * 그날 이용자가 그 도서관에서 제한 중인가.
-	 * 그 도서관에 걸린 제한과 모든 도서관에 걸린 제한을 함께 본다. 제한 첫날과 마지막 날을 포함한다.
+	 * 그날 이용자가 그 도서관에 걸린 제한을 받고 있는가. 제한 첫날과 마지막 날을 포함한다.
+	 * 모든 도서관에 걸린 제한은 보지 않는다. 안내 문구가 달라서 따로 묻는다.
 	 */
 	boolean isRestrictedAt(Long patronId, Long libraryId, LocalDate today);
+
+	/**
+	 * 그날 이용자가 미수령 제한을 받고 있는가. 모든 도서관에 걸린다. 제한 첫날과 마지막 날을 포함한다.
+	 */
+	boolean isRestrictedForUnclaimed(Long patronId, LocalDate today);
 }

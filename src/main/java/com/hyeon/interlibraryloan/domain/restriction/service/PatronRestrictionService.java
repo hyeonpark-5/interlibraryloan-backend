@@ -2,6 +2,7 @@ package com.hyeon.interlibraryloan.domain.restriction.service;
 
 import com.hyeon.interlibraryloan.domain.library.entity.Library;
 import com.hyeon.interlibraryloan.domain.member.entity.Patron;
+import java.time.Instant;
 import java.time.LocalDate;
 
 /**
@@ -26,4 +27,26 @@ public interface PatronRestrictionService {
 	 */
 	int restrictForOverdueReturn(Patron patron, Library lendingLibrary, Long loanRequestId, LocalDate dueDate,
 			LocalDate returnedOn);
+
+	/**
+	 * 이 시각보다 뒤에 일어난 미수령만 센다.
+	 * <p>
+	 * 최근 몇 달만 세고(app.restriction.unclaimed.window-months), 미수령 제한을 받은 적이 있으면
+	 * 마지막 제한 뒤의 것만 센다. 제한을 받으면 0번부터 다시 세는 셈이다.
+	 */
+	Instant unclaimedCountingSince(Long patronId);
+
+	/**
+	 * 미수령이 정해진 횟수(app.restriction.unclaimed.threshold)에 이르렀으면 미수령 제한을 만든다.
+	 * 이르지 않았으면 아무것도 하지 않는다.
+	 * <p>
+	 * 제한은 오늘부터 정해진 날수(app.restriction.unclaimed.block-days)만큼이고 모든 도서관에 걸린다.
+	 * 부르는 쪽이 이용자 행을 잠근 채로, 같은 트랜잭션 안에서 부른다.
+	 *
+	 * @param patron         찾아가지 않은 신청자
+	 * @param loanRequestId  방금 미수령으로 처리된 요청
+	 * @param unclaimedCount {@link #unclaimedCountingSince}보다 뒤에 일어난 미수령 횟수. 방금 것을 포함한다
+	 * @return 제한을 만들었는가
+	 */
+	boolean restrictIfRepeatedlyUnclaimed(Patron patron, Long loanRequestId, long unclaimedCount);
 }

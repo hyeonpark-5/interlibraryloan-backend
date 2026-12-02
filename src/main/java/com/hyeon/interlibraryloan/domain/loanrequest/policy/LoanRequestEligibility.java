@@ -38,6 +38,9 @@ public final class LoanRequestEligibility {
 		if (conditions.restrictedAtLendingLibrary()) {
 			reasons.add(RequestBlockReason.RESTRICTED_AT_LENDING_LIBRARY);
 		}
+		if (conditions.restrictedForUnclaimed()) {
+			reasons.add(RequestBlockReason.RESTRICTED_FOR_UNCLAIMED);
+		}
 		if (conditions.activeRequestCount() >= conditions.maxActiveRequests()) {
 			reasons.add(RequestBlockReason.ACTIVE_LIMIT_REACHED);
 		}
