@@ -2,6 +2,8 @@ package com.hyeon.interlibraryloan.domain.loanrequest.service;
 
 import com.hyeon.interlibraryloan.domain.book.entity.BibRecord;
 import com.hyeon.interlibraryloan.domain.book.entity.Item;
+import com.hyeon.interlibraryloan.domain.family.service.FamilyQueryService;
+import com.hyeon.interlibraryloan.domain.member.type.PatronStatus;
 import com.hyeon.interlibraryloan.domain.library.entity.Library;
 import com.hyeon.interlibraryloan.domain.loanrequest.dto.request.StaffLoanRequestSearch;
 import com.hyeon.interlibraryloan.domain.loanrequest.dto.response.PatronLoanRequestDetail;
@@ -80,6 +82,7 @@ public class LoanRequestQueryServiceImpl implements LoanRequestQueryService {
 	private final ShipmentRepository shipmentRepository;
 	private final LoanRequestHistoryRepository historyRepository;
 	private final ActorRelationService actorRelationService;
+	private final FamilyQueryService familyQueryService;
 	private final Clock clock;
 
 	@Override
@@ -161,6 +164,7 @@ public class LoanRequestQueryServiceImpl implements LoanRequestQueryService {
 				relation,
 				availableActions(request, relation, today),
 				patronInfo(request, actor),
+				familyReceivers(request, actor, today),
 				new StaffLoanRequestDetail.Book(bib.getTitle(), bib.getVolume(), bib.getAuthor(),
 						bib.getPublisher(), bib.getPublishedYear(), bib.getIsbn13()),
 				new StaffLoanRequestDetail.ItemInfo(item.getId(), item.getBarcode(), item.getCallNumber(),
@@ -261,6 +265,19 @@ public class LoanRequestQueryServiceImpl implements LoanRequestQueryService {
 		return borrowingSide
 				? new StaffLoanRequestDetail.PatronInfo(patron.getId(), patron.getName(), patron.getCardNumber(), false)
 				: new StaffLoanRequestDetail.PatronInfo(null, PatronNameMask.mask(patron.getName()), null, true);
+	}
+
+	/** 신청자 대신 받을 수 있는 가족. 책을 건네는 요청관 사서에게만 보여준다 */
+	private List<StaffLoanRequestDetail.FamilyReceiver> familyReceivers(LoanRequest request, Actor actor,
+			LocalDate today) {
+		if (!Objects.equals(actor.libraryId(), request.getBorrowingLibrary().getId())) {
+			return List.of();
+		}
+		return familyQueryService.familyPatronsOf(request.getPatron().getId()).stream()
+				.map(family -> new StaffLoanRequestDetail.FamilyReceiver(family.getId(), family.getName(),
+						family.getLibrary().getName(),
+						family.getStatus() != PatronStatus.WITHDRAWN && !family.isSuspendedOn(today)))
+				.toList();
 	}
 
 	private static StaffLoanRequestDetail.LibraryInfo libraryInfo(Library library) {

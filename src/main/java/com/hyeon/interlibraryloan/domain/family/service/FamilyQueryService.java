@@ -1,6 +1,7 @@
 package com.hyeon.interlibraryloan.domain.family.service;
 
 import com.hyeon.interlibraryloan.domain.family.dto.response.FamilyMemberView;
+import com.hyeon.interlibraryloan.domain.member.entity.Patron;
 import com.hyeon.interlibraryloan.global.common.Actor;
 import java.util.List;
 
@@ -25,4 +26,10 @@ public interface FamilyQueryService {
 	 * 다른 기능이 권한을 가릴 때 쓰는 조회라 행위자를 받지 않는다.
 	 */
 	boolean isFamily(Long patronId, Long otherPatronId);
+
+	/**
+	 * 그 이용자와 가족으로 묶인 다른 이용자들. 본인은 들어 있지 않다. 가족이 없으면 빈 목록이다.
+	 * 소속 도서관을 함께 읽어 돌려준다. 다른 기능이 쓰는 조회라 행위자를 받지 않는다.
+	 */
+	List<Patron> familyPatronsOf(Long patronId);
 }

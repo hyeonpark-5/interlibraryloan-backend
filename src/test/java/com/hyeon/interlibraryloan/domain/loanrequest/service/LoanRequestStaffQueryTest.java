@@ -32,10 +32,13 @@ import com.hyeon.interlibraryloan.domain.loanrequest.type.InspectionResult;
 import com.hyeon.interlibraryloan.domain.loanrequest.type.LoanRequestStatus;
 import com.hyeon.interlibraryloan.domain.loanrequest.type.ShipmentDirection;
 import com.hyeon.interlibraryloan.global.common.Actor;
+import com.hyeon.interlibraryloan.domain.member.entity.Patron;
+import com.hyeon.interlibraryloan.domain.member.type.PatronStatus;
 import com.hyeon.interlibraryloan.global.common.ActorType;
 import com.hyeon.interlibraryloan.global.exception.NotFoundException;
 import java.time.LocalDate;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -177,6 +180,64 @@ class LoanRequestStaffQueryTest extends LoanRequestFlowTestSupport {
 			returnService.complete(new CompleteLoanCommand(requestId, InspectionResult.NORMAL), lendingLibrarian);
 			assertThat(detailFor(lendingLibrarian).availableActions()).isEmpty();
 			assertThat(detailFor(borrowingLibrarian).availableActions()).isEmpty();
+		}
+	}
+
+	@Nested
+	@DisplayName("대신 받을 수 있는 가족")
+	class FamilyReceivers {
+
+		/** 신청자와 가족으로 묶인 이용자를 만든다 */
+		private Patron familyMember(String cardNumber, String name, PatronStatus status, LocalDate suspendedUntil) {
+			Patron family = patronRepository.save(Patron.builder()
+					.library(jeongdok).cardNumber(cardNumber).name(name)
+					.status(status).suspendedUntil(suspendedUntil).build());
+			entityManager.flush();
+			jdbcTemplate.update("insert into family_member (patron_id, family_group_id, verified_by_user_id,"
+					+ " joined_at) values (?, -902, -902, now())", family.getId());
+			return family;
+		}
+
+		@BeforeEach
+		void linkFamily() {
+			jdbcTemplate.update("insert into app_user (id, login_id, role, enabled, created_at, updated_at)"
+					+ " values (-902, 'staff-query-verifier', 'LIBRARIAN', true, now(), now())");
+			jdbcTemplate.update("insert into staff (user_id, role, name, library_id, created_at, updated_at)"
+					+ " values (-902, 'LIBRARIAN', '김사서', ?, now(), now())", gangnam.getId());
+			jdbcTemplate.update("insert into family_group (id, created_at) values (-902, now())");
+			jdbcTemplate.update("insert into family_member (patron_id, family_group_id, verified_by_user_id,"
+					+ " joined_at) values (?, -902, -902, now())", patron.getId());
+		}
+
+		@Test
+		@DisplayName("요청관 사서에게는 신청자의 가족을 이름 그대로 보여주고, 지금 받을 수 있는지 알려준다")
+		void borrowingLibrarianSeesFamily() {
+			Patron active = familyMember("MT-FAM-1", "가족하나", PatronStatus.ACTIVE, null);
+			Patron suspended = familyMember("MT-FAM-2", "가족둘", PatronStatus.SUSPENDED,
+					FixedClockTestConfiguration.TODAY);
+			Patron withdrawn = familyMember("MT-FAM-3", "가족셋", PatronStatus.WITHDRAWN, null);
+
+			StaffLoanRequestDetail detail = detailFor(borrowingLibrarian);
+
+			assertThat(detail.familyReceivers())
+					.extracting(StaffLoanRequestDetail.FamilyReceiver::patronId,
+							StaffLoanRequestDetail.FamilyReceiver::name,
+							StaffLoanRequestDetail.FamilyReceiver::eligible)
+					.containsExactlyInAnyOrder(
+							tuple(active.getId(), "가족하나", true),
+							tuple(suspended.getId(), "가족둘", false),
+							tuple(withdrawn.getId(), "가족셋", false));
+			assertThat(detail.familyReceivers().getFirst().libraryName()).isEqualTo(jeongdok.getName());
+		}
+
+		@Test
+		@DisplayName("제공관과 그 밖의 도서관 사서에게는 가족을 보여주지 않는다")
+		void othersDoNotSeeFamily() {
+			familyMember("MT-FAM-1", "가족하나", PatronStatus.ACTIVE, null);
+
+			for (Actor librarian : new Actor[] {lendingLibrarian, otherLibrarian}) {
+				assertThat(detailFor(librarian).familyReceivers()).isEmpty();
+			}
 		}
 	}
 

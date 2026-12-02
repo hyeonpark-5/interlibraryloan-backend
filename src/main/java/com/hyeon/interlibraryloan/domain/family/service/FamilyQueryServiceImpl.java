@@ -63,6 +63,12 @@ public class FamilyQueryServiceImpl implements FamilyQueryService {
 		return familyMemberRepository.existsInSameGroup(patronId, otherPatronId);
 	}
 
+	@Override
+	public List<Patron> familyPatronsOf(Long patronId) {
+		Objects.requireNonNull(patronId, "patronId");
+		return familyMemberRepository.findOtherPatronsInGroupOf(patronId);
+	}
+
 	private static FamilyMemberView view(FamilyMember member, Actor actor) {
 		Patron patron = member.getPatron();
 		boolean own = isOwnLibrary(patron, actor);

@@ -34,5 +34,12 @@ public class SeedRunner implements ApplicationRunner {
 		} else {
 			log.info("시험용 책을 넣었습니다. 서지 {}건, 소장 자료 {}권", books.bibCount(), books.itemCount());
 		}
+
+		SampleFamilySeedResult families = seeder.seedSampleFamilies();
+		if (families.skipped()) {
+			log.info("이미 가족이 있어서 시험용 가족은 넣지 않았습니다.");
+		} else {
+			log.info("시험용 가족을 넣었습니다. 가족 {}개, 구성원 {}명", families.familyCount(), families.memberCount());
+		}
 	}
 }
