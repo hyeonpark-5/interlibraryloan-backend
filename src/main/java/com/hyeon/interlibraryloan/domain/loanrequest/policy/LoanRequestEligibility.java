@@ -3,7 +3,6 @@ package com.hyeon.interlibraryloan.domain.loanrequest.policy;
 import com.hyeon.interlibraryloan.domain.loanrequest.type.RequestBlockReason;
 import com.hyeon.interlibraryloan.domain.loanrequest.vo.RequestConditions;
 import com.hyeon.interlibraryloan.domain.member.type.PatronStatus;
-import java.time.LocalDate;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.Objects;
@@ -28,9 +27,6 @@ public final class LoanRequestEligibility {
 
 		if (conditions.patronStatus() == PatronStatus.WITHDRAWN) {
 			reasons.add(RequestBlockReason.PATRON_WITHDRAWN);
-		}
-		if (isSuspended(conditions.patronStatus(), conditions.suspendedUntil(), conditions.today())) {
-			reasons.add(RequestBlockReason.PATRON_SUSPENDED);
 		}
 		if (conditions.overdueAtLendingLibrary()) {
 			reasons.add(RequestBlockReason.OVERDUE_AT_LENDING_LIBRARY);
@@ -59,17 +55,5 @@ public final class LoanRequestEligibility {
 		conditions.itemIneligibleReasons().forEach(itemReason -> reasons.add(RequestBlockReason.of(itemReason)));
 
 		return Collections.unmodifiableSet(reasons);
-	}
-
-	/**
-	 * 정지 상태이고 아직 정지 기간 안이면 정지 중이다. 정지 마지막 날까지 막는다.
-	 * 마지막 날이 지났는데 상태가 아직 정지로 남아 있으면 정지가 아닌 것으로 본다. 상태 정리는 배치의 몫이다.
-	 * 정지인데 마지막 날이 없으면 기한 없는 정지로 보고 막는다.
-	 */
-	private static boolean isSuspended(PatronStatus status, LocalDate suspendedUntil, LocalDate today) {
-		if (status != PatronStatus.SUSPENDED) {
-			return false;
-		}
-		return suspendedUntil == null || !today.isAfter(suspendedUntil);
 	}
 }

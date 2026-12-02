@@ -71,13 +71,13 @@ class StaffPatronControllerTest {
 		// given
 		given(staffPatronQueryService.findByCardNumber(null, "MA-0001", LIBRARIAN))
 				.willReturn(new StaffPatronSummary(11L, "홍길동", false, "MA-0001", 2L, "강남도서관",
-						PatronStatus.SUSPENDED));
+						PatronStatus.WITHDRAWN));
 
 		// when, then
 		mockMvc.perform(get("/api/staff/patrons").param("cardNumber", "MA-0001").header("X-User-Id", "30"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.name").value("홍길동"))
-				.andExpect(jsonPath("$.status").value("SUSPENDED"));
+				.andExpect(jsonPath("$.status").value("WITHDRAWN"));
 	}
 
 	@Test

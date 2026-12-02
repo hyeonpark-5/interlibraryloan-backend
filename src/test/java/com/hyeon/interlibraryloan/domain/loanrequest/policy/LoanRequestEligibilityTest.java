@@ -23,7 +23,6 @@ class LoanRequestEligibilityTest {
 	/** 모든 조건을 통과하는 상태에서 시작해, 테스트마다 한 가지만 바꾼다. */
 	private static final class Conditions {
 		PatronStatus patronStatus = PatronStatus.ACTIVE;
-		LocalDate suspendedUntil = null;
 		boolean overdueAtLendingLibrary = false;
 		boolean restrictedAtLendingLibrary = false;
 		boolean restrictedForUnclaimed = false;
@@ -36,7 +35,7 @@ class LoanRequestEligibilityTest {
 		Set<InterlibraryIneligibleReason> itemReasons = Set.of();
 
 		RequestConditions build() {
-			return new RequestConditions(patronStatus, suspendedUntil, overdueAtLendingLibrary,
+			return new RequestConditions(patronStatus, overdueAtLendingLibrary,
 					restrictedAtLendingLibrary, restrictedForUnclaimed, activeRequestCount, maxActiveRequests, sameBibInProgress, sameLibrary, borrowingLibraryEnabled, lendingLibraryEnabled,
 					itemReasons, TODAY);
 		}
@@ -59,39 +58,6 @@ class LoanRequestEligibilityTest {
 		c.patronStatus = PatronStatus.WITHDRAWN;
 
 		assertThat(evaluate(c)).containsExactly(RequestBlockReason.PATRON_WITHDRAWN);
-	}
-
-	@ParameterizedTest(name = "정지 마지막 날 {0}, 막힘 {1}")
-	@CsvSource({
-			"2026-12-10, true",
-			"2026-11-27, true",
-			"2026-11-26, false",
-	})
-	@DisplayName("BR-02 대출 정지는 마지막 날까지 막고, 마지막 날이 지나면 상태가 남아 있어도 막지 않는다")
-	void suspensionBoundary(LocalDate suspendedUntil, boolean blocked) {
-		Conditions c = new Conditions();
-		c.patronStatus = PatronStatus.SUSPENDED;
-		c.suspendedUntil = suspendedUntil;
-
-		assertThat(evaluate(c).contains(RequestBlockReason.PATRON_SUSPENDED)).isEqualTo(blocked);
-	}
-
-	@Test
-	@DisplayName("BR-02 마지막 날 없이 정지된 이용자는 기한 없는 정지로 보고 막는다")
-	void suspendedWithoutEndDate() {
-		Conditions c = new Conditions();
-		c.patronStatus = PatronStatus.SUSPENDED;
-
-		assertThat(evaluate(c)).containsExactly(RequestBlockReason.PATRON_SUSPENDED);
-	}
-
-	@Test
-	@DisplayName("정상 이용자에게 지난 정지 기록이 남아 있어도 막지 않는다")
-	void activeWithOldSuspensionDate() {
-		Conditions c = new Conditions();
-		c.suspendedUntil = TODAY.plusDays(3);
-
-		assertThat(evaluate(c)).isEmpty();
 	}
 
 	@Test

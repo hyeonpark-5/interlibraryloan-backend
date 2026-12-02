@@ -15,6 +15,7 @@ import com.hyeon.interlibraryloan.domain.loanrequest.type.LoanRequestStatus;
 import com.hyeon.interlibraryloan.domain.member.entity.Patron;
 import com.hyeon.interlibraryloan.domain.member.repository.PatronRepository;
 import com.hyeon.interlibraryloan.domain.member.type.PatronStatus;
+import com.hyeon.interlibraryloan.domain.restriction.service.PatronRestrictionQueryService;
 import com.hyeon.interlibraryloan.domain.restriction.service.PatronRestrictionService;
 import com.hyeon.interlibraryloan.global.common.Actor;
 import com.hyeon.interlibraryloan.global.exception.ErrorCode;
@@ -46,6 +47,7 @@ public class LoanRequestPickupServiceImpl implements LoanRequestPickupService {
 	private final LoanRequestHistoryRecorder historyRecorder;
 	private final LoanRequestHistoryRepository historyRepository;
 	private final PatronRestrictionService restrictionService;
+	private final PatronRestrictionQueryService restrictionQueryService;
 	private final Clock clock;
 
 	@Override
@@ -65,16 +67,17 @@ public class LoanRequestPickupServiceImpl implements LoanRequestPickupService {
 				loanRequest.getBorrowingLibrary().getId(), LocalDate.now(clock));
 
 		loanRequest.checkOut(relation, receiverRelation);
-		requireEligibleProxy(receiver, receiverRelation, LocalDate.now(clock));
+		requireEligibleProxy(receiver, receiverRelation, loanRequest, LocalDate.now(clock));
 		loanRepository.save(Loan.checkOut(loanRequest, receiver, now, dueDate));
 		historyRecorder.record(loanRequest, from, LoanRequestAction.CHECK_OUT, actor, null, now);
 	}
 
 	/**
-	 * 가족이 대신 받으려면 탈퇴하지도 대출 정지 중이지도 않아야 한다.
+	 * 가족이 대신 받으려면 탈퇴하지 않았고, 미수령 제한 중이 아니고, 이 책의 도서관에서 제한 중도 아니어야 한다.
 	 * 신청자 본인이 받는 경우에는 이 확인을 하지 않는다.
 	 */
-	private static void requireEligibleProxy(Patron receiver, ActorRelation receiverRelation, LocalDate today) {
+	private void requireEligibleProxy(Patron receiver, ActorRelation receiverRelation, LoanRequest loanRequest,
+			LocalDate today) {
 		if (receiverRelation != ActorRelation.FAMILY) {
 			return;
 		}
@@ -82,9 +85,10 @@ public class LoanRequestPickupServiceImpl implements LoanRequestPickupService {
 			throw new LoanRequestTransitionException(Rejection.RECEIVER_NOT_ELIGIBLE,
 					"탈퇴한 이용자는 대신 받을 수 없습니다: " + receiver.getId());
 		}
-		if (receiver.isSuspendedOn(today)) {
+		if (restrictionQueryService.isRestrictedFromReceiving(receiver.getId(),
+				loanRequest.getLendingLibrary().getId(), today)) {
 			throw new LoanRequestTransitionException(Rejection.RECEIVER_NOT_ELIGIBLE,
-					"대출 정지 중인 이용자는 대신 받을 수 없습니다: " + receiver.getId());
+					"이용이 제한된 기간인 이용자는 대신 받을 수 없습니다: " + receiver.getId());
 		}
 	}
 

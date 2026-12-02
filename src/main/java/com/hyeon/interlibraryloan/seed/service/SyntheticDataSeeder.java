@@ -91,7 +91,6 @@ public class SyntheticDataSeeder {
 					.phone(seed.phone())
 					.birthDate(seed.birthDate())
 					.status(seed.status())
-					.suspendedUntil(seed.suspendedUntil())
 					.appUser(user)
 					.build());
 		}

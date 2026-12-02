@@ -18,7 +18,7 @@ public class FamilyLinkException extends BusinessException {
 		NOT_PERMITTED(ErrorCode.FAMILY_NOT_PERMITTED),
 		/** 묶으려는 이용자들이 서로 다른 가족에 이미 속해 있음 */
 		GROUP_CONFLICT(ErrorCode.FAMILY_GROUP_CONFLICT),
-		/** 탈퇴했거나 대출 정지 중인 이용자를 묶으려 함 */
+		/** 탈퇴했거나 미수령 제한 중인 이용자를 묶으려 함 */
 		MEMBER_NOT_ELIGIBLE(ErrorCode.FAMILY_MEMBER_NOT_ELIGIBLE),
 		/** 묶고 나면 한 가족의 최대 인원을 넘음 */
 		SIZE_EXCEEDED(ErrorCode.FAMILY_SIZE_EXCEEDED);

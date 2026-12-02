@@ -17,6 +17,5 @@ public record PatronSeed(
 		String email,
 		String phone,
 		LocalDate birthDate,
-		PatronStatus status,
-		LocalDate suspendedUntil) {
+		PatronStatus status) {
 }

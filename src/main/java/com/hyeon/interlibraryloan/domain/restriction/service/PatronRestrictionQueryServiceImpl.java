@@ -32,4 +32,9 @@ public class PatronRestrictionQueryServiceImpl implements PatronRestrictionQuery
 		Objects.requireNonNull(today, "today");
 		return restrictionRepository.existsActiveByReason(patronId, RestrictionReason.UNCLAIMED, today);
 	}
+
+	@Override
+	public boolean isRestrictedFromReceiving(Long patronId, Long lendingLibraryId, LocalDate today) {
+		return isRestrictedForUnclaimed(patronId, today) || isRestrictedAt(patronId, lendingLibraryId, today);
+	}
 }

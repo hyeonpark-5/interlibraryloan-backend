@@ -65,7 +65,6 @@ public class RequestConditionsReader {
 			Long bibRecordId = item.getBibRecord().getId();
 			conditions.put(item.getId(), new RequestConditions(
 					patron.getStatus(),
-					patron.getSuspendedUntil(),
 					overdue.computeIfAbsent(lending.getId(), libraryId ->
 							loanRepository.existsOverdueAtLendingLibrary(patron.getId(), libraryId, today)),
 					restricted.computeIfAbsent(lending.getId(), libraryId ->

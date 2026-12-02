@@ -22,7 +22,6 @@ public final class SyntheticDataGenerator {
 
 	private static final int OLDEST_AGE = 80;
 	private static final int YOUNGEST_AGE = 7;
-	private static final int MAX_SUSPENDED_DAYS = 30;
 	private static final int EMAIL_LENGTH = 12;
 	private static final int PHONE_LENGTH = 10;
 
@@ -50,7 +49,6 @@ public final class SyntheticDataGenerator {
 			for (int i = 1; i <= properties.patronsPerLibrary(); i++) {
 				String cardNumber = code + String.format("%06d", i);
 				String loginId = cardNumber.toLowerCase(Locale.ROOT);
-				boolean suspended = random.nextDouble() < properties.suspendedRatio();
 				patrons.add(new PatronSeed(
 						loginId,
 						code,
@@ -59,8 +57,7 @@ public final class SyntheticDataGenerator {
 						randomLetters(random, EMAIL_LENGTH),
 						randomLetters(random, PHONE_LENGTH),
 						randomBirthDate(random, reference),
-						suspended ? PatronStatus.SUSPENDED : PatronStatus.ACTIVE,
-						suspended ? reference.plusDays(1 + random.nextInt(MAX_SUSPENDED_DAYS)) : null));
+						PatronStatus.ACTIVE));
 			}
 		}
 		return new SeedPlan(staff, patrons);

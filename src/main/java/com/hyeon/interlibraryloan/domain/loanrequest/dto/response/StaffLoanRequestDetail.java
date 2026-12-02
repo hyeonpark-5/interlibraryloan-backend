@@ -43,7 +43,7 @@ public record StaffLoanRequestDetail(Long loanRequestId, String requestNo, LoanR
 	 * 요청관 사서는 책을 건네기 전에 신분을 확인해야 하므로 이름을 가리지 않는다.
 	 *
 	 * @param patronId 대출 처리에서 책을 받는 사람으로 넣는 값
-	 * @param eligible 지금 대신 받을 수 있는가. 탈퇴했거나 대출 정지 중이면 받을 수 없다
+	 * @param eligible 지금 대신 받을 수 있는가. 탈퇴했거나, 미수령 제한 중이거나, 이 책의 도서관에서 이용 제한 중이면 받을 수 없다
 	 */
 	public record FamilyReceiver(Long patronId, String name, String libraryName, boolean eligible) {
 	}

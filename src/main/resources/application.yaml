@@ -63,4 +63,3 @@ seed:
   reference-date: 2026-11-25
   patrons-per-library: 30
   librarians-per-library: 2
-  suspended-ratio: 0.05

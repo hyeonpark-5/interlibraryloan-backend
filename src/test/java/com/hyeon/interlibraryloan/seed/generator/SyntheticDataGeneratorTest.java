@@ -22,16 +22,16 @@ class SyntheticDataGeneratorTest {
 			"MM", "MN", "MP", "MQ", "MR", "MS", "MT", "MU", "MV", "MW", "MX");
 	private static final LocalDate REFERENCE = LocalDate.of(2026, 11, 25);
 
-	private static SeedProperties properties(long seed, double suspendedRatio) {
-		return new SeedProperties(seed, REFERENCE, 30, 2, suspendedRatio);
+	private static SeedProperties properties(long seed) {
+		return new SeedProperties(seed, REFERENCE, 30, 2);
 	}
 
-	private static final SeedPlan PLAN = SyntheticDataGenerator.generate(LIBRARY_CODES, properties(42, 0.05));
+	private static final SeedPlan PLAN = SyntheticDataGenerator.generate(LIBRARY_CODES, properties(42));
 
 	@Test
 	@DisplayName("같은 시드면 몇 번을 돌려도 같은 데이터가 나온다")
 	void deterministic() {
-		assertThat(SyntheticDataGenerator.generate(LIBRARY_CODES, properties(42, 0.05))).isEqualTo(PLAN);
+		assertThat(SyntheticDataGenerator.generate(LIBRARY_CODES, properties(42))).isEqualTo(PLAN);
 	}
 
 	@Test
@@ -40,13 +40,13 @@ class SyntheticDataGeneratorTest {
 		List<String> shuffled = new ArrayList<>(LIBRARY_CODES);
 		Collections.reverse(shuffled);
 
-		assertThat(SyntheticDataGenerator.generate(shuffled, properties(42, 0.05))).isEqualTo(PLAN);
+		assertThat(SyntheticDataGenerator.generate(shuffled, properties(42))).isEqualTo(PLAN);
 	}
 
 	@Test
 	@DisplayName("시드가 다르면 다른 데이터가 나온다")
 	void differentSeed() {
-		assertThat(SyntheticDataGenerator.generate(LIBRARY_CODES, properties(43, 0.05))).isNotEqualTo(PLAN);
+		assertThat(SyntheticDataGenerator.generate(LIBRARY_CODES, properties(43))).isNotEqualTo(PLAN);
 	}
 
 	@Test
@@ -101,26 +101,9 @@ class SyntheticDataGeneratorTest {
 	}
 
 	@Test
-	@DisplayName("정지된 이용자만 정지 종료일이 있고, 종료일은 기준일 이후 30일 안이다")
-	void suspendedUntil() {
-		assertThat(PLAN.patrons()).allSatisfy(patron -> {
-			if (patron.status() == PatronStatus.SUSPENDED) {
-				assertThat(patron.suspendedUntil()).isAfter(REFERENCE).isBeforeOrEqualTo(REFERENCE.plusDays(30));
-			} else {
-				assertThat(patron.status()).isEqualTo(PatronStatus.ACTIVE);
-				assertThat(patron.suspendedUntil()).isNull();
-			}
-		});
-		assertThat(PLAN.patrons()).anyMatch(p -> p.status() == PatronStatus.SUSPENDED);
-	}
-
-	@Test
-	@DisplayName("정지 비율이 0이면 아무도, 1이면 모두 정지된다")
-	void suspendedRatioBounds() {
-		assertThat(SyntheticDataGenerator.generate(LIBRARY_CODES, properties(42, 0)).patrons())
-				.allMatch(p -> p.status() == PatronStatus.ACTIVE);
-		assertThat(SyntheticDataGenerator.generate(LIBRARY_CODES, properties(42, 1)).patrons())
-				.allMatch(p -> p.status() == PatronStatus.SUSPENDED);
+	@DisplayName("이용자는 모두 정상 상태로 만든다")
+	void allActive() {
+		assertThat(PLAN.patrons()).allMatch(p -> p.status() == PatronStatus.ACTIVE);
 	}
 
 	private static Map<String, Long> countByLibrary(Stream<StaffSeed> staff) {

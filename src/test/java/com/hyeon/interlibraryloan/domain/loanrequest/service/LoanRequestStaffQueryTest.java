@@ -188,10 +188,10 @@ class LoanRequestStaffQueryTest extends LoanRequestFlowTestSupport {
 	class FamilyReceivers {
 
 		/** 신청자와 가족으로 묶인 이용자를 만든다 */
-		private Patron familyMember(String cardNumber, String name, PatronStatus status, LocalDate suspendedUntil) {
+		private Patron familyMember(String cardNumber, String name, PatronStatus status) {
 			Patron family = patronRepository.save(Patron.builder()
 					.library(jeongdok).cardNumber(cardNumber).name(name)
-					.status(status).suspendedUntil(suspendedUntil).build());
+					.status(status).build());
 			entityManager.flush();
 			jdbcTemplate.update("insert into family_member (patron_id, family_group_id, verified_by_user_id,"
 					+ " joined_at) values (?, -902, -902, now())", family.getId());
@@ -212,10 +212,15 @@ class LoanRequestStaffQueryTest extends LoanRequestFlowTestSupport {
 		@Test
 		@DisplayName("요청관 사서에게는 신청자의 가족을 이름 그대로 보여주고, 지금 받을 수 있는지 알려준다")
 		void borrowingLibrarianSeesFamily() {
-			Patron active = familyMember("MT-FAM-1", "가족하나", PatronStatus.ACTIVE, null);
-			Patron suspended = familyMember("MT-FAM-2", "가족둘", PatronStatus.SUSPENDED,
-					FixedClockTestConfiguration.TODAY);
-			Patron withdrawn = familyMember("MT-FAM-3", "가족셋", PatronStatus.WITHDRAWN, null);
+			Patron active = familyMember("MT-FAM-1", "가족하나", PatronStatus.ACTIVE);
+			Patron restricted = familyMember("MT-FAM-2", "가족둘", PatronStatus.ACTIVE);
+			Patron withdrawn = familyMember("MT-FAM-3", "가족셋", PatronStatus.WITHDRAWN);
+			// 가족둘은 오늘 이 책의 도서관(정독도서관)에서 연체 제한 중이다
+			jdbcTemplate.update("insert into patron_restriction"
+					+ " (id, patron_id, library_id, reason, starts_on, ends_on, loan_request_id, created_at)"
+					+ " values (nextval('patron_restriction_seq'), ?, ?, 'OVERDUE', ?, ?, ?, now())",
+					restricted.getId(), jeongdok.getId(), FixedClockTestConfiguration.TODAY,
+					FixedClockTestConfiguration.TODAY, requestId);
 
 			StaffLoanRequestDetail detail = detailFor(borrowingLibrarian);
 
@@ -225,7 +230,7 @@ class LoanRequestStaffQueryTest extends LoanRequestFlowTestSupport {
 							StaffLoanRequestDetail.FamilyReceiver::eligible)
 					.containsExactlyInAnyOrder(
 							tuple(active.getId(), "가족하나", true),
-							tuple(suspended.getId(), "가족둘", false),
+							tuple(restricted.getId(), "가족둘", false),
 							tuple(withdrawn.getId(), "가족셋", false));
 			assertThat(detail.familyReceivers().getFirst().libraryName()).isEqualTo(jeongdok.getName());
 		}
@@ -233,7 +238,7 @@ class LoanRequestStaffQueryTest extends LoanRequestFlowTestSupport {
 		@Test
 		@DisplayName("제공관과 그 밖의 도서관 사서에게는 가족을 보여주지 않는다")
 		void othersDoNotSeeFamily() {
-			familyMember("MT-FAM-1", "가족하나", PatronStatus.ACTIVE, null);
+			familyMember("MT-FAM-1", "가족하나", PatronStatus.ACTIVE);
 
 			for (Actor librarian : new Actor[] {lendingLibrarian, otherLibrarian}) {
 				assertThat(detailFor(librarian).familyReceivers()).isEmpty();

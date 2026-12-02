@@ -49,13 +49,13 @@ class LoanRequestExceptionErrorCodeTest {
 	void blockedDetails() {
 		// given: 일부러 정의된 순서와 다르게 넣는다
 		LoanRequestBlockedException exception = new LoanRequestBlockedException(
-				Set.of(RequestBlockReason.SAME_LIBRARY, RequestBlockReason.PATRON_SUSPENDED));
+				Set.of(RequestBlockReason.SAME_LIBRARY, RequestBlockReason.PATRON_WITHDRAWN));
 
 		// then
 		assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.LOAN_REQUEST_BLOCKED);
 		assertThat(exception.getErrorCode().getStatus().value()).isEqualTo(422);
 		assertThat(exception.getDetails()).isEqualTo(Map.of("reasons", List.of(
-				Map.of("code", "PATRON_SUSPENDED", "message", "대출 정지 기간에는 신청할 수 없습니다"),
+				Map.of("code", "PATRON_WITHDRAWN", "message", "탈퇴한 이용자는 신청할 수 없습니다"),
 				Map.of("code", "SAME_LIBRARY", "message", "소속 도서관의 자료는 상호대차로 신청할 수 없습니다"))));
 	}
 }

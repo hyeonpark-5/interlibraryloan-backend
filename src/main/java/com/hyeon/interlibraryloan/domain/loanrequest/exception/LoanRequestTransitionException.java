@@ -22,7 +22,7 @@ public class LoanRequestTransitionException extends BusinessException {
 		CANCEL_REASON_NOT_ALLOWED(ErrorCode.CANCEL_REASON_NOT_ALLOWED),
 		/** 본인이나 가족이 아닌 사람에게 대출하려 함 */
 		INVALID_RECEIVER(ErrorCode.INVALID_RECEIVER),
-		/** 가족이지만 탈퇴했거나 대출 정지 중이라 대신 받을 수 없음 */
+		/** 가족이지만 탈퇴했거나 이용 제한 중이라 대신 받을 수 없음 */
 		RECEIVER_NOT_ELIGIBLE(ErrorCode.RECEIVER_NOT_ELIGIBLE),
 		/** 수령 기한이 아직 지나지 않았는데 미수령으로 처리하려 함 */
 		PICKUP_DEADLINE_NOT_PASSED(ErrorCode.PICKUP_DEADLINE_NOT_PASSED),

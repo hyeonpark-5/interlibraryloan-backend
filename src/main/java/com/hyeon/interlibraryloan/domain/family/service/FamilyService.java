@@ -17,14 +17,14 @@ public interface FamilyService {
 	 *   <li>모두 이미 같은 가족이면 아무것도 바꾸지 않는다.</li>
 	 * </ul>
 	 * 묶는 이용자 가운데 한 명 이상이 사서의 소속 도서관 이용자여야 한다.
-	 * 탈퇴했거나 대출 정지 중인 이용자는 묶을 수 없다. 이미 가족인 사람이 나중에 정지돼도 가족은 그대로다.
+	 * 탈퇴했거나 미수령 제한 중인 이용자는 묶을 수 없다. 이미 가족인 사람이 나중에 제한돼도 가족은 그대로다.
 	 *
 	 * @return 가족 그룹 id
 	 * @throws com.hyeon.interlibraryloan.global.exception.ForbiddenException 사서가 아닌 경우
 	 * @throws com.hyeon.interlibraryloan.global.exception.InvalidInputException 서로 다른 이용자가 두 명 미만인 경우
 	 * @throws com.hyeon.interlibraryloan.global.exception.NotFoundException 없는 이용자가 있는 경우
 	 * @throws com.hyeon.interlibraryloan.domain.family.exception.FamilyLinkException 소속 도서관 이용자가 없거나,
-	 *         서로 다른 가족에 걸쳐 있거나, 탈퇴했거나 정지 중인 이용자가 있거나, 최대 인원을 넘는 경우
+	 *         서로 다른 가족에 걸쳐 있거나, 탈퇴했거나 미수령 제한 중인 이용자가 있거나, 최대 인원을 넘는 경우
 	 */
 	Long link(LinkFamilyCommand command, Actor actor);
 

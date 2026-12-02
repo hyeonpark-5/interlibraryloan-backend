@@ -30,6 +30,7 @@ import com.hyeon.interlibraryloan.domain.loanrequest.type.PatronRequestScope;
 import com.hyeon.interlibraryloan.domain.loanrequest.type.PatronStage;
 import com.hyeon.interlibraryloan.domain.member.entity.Patron;
 import com.hyeon.interlibraryloan.domain.member.policy.PatronNameMask;
+import com.hyeon.interlibraryloan.domain.restriction.service.PatronRestrictionQueryService;
 import com.hyeon.interlibraryloan.global.common.Actor;
 import com.hyeon.interlibraryloan.global.common.ActorType;
 import com.hyeon.interlibraryloan.global.exception.ErrorCode;
@@ -83,6 +84,7 @@ public class LoanRequestQueryServiceImpl implements LoanRequestQueryService {
 	private final LoanRequestHistoryRepository historyRepository;
 	private final ActorRelationService actorRelationService;
 	private final FamilyQueryService familyQueryService;
+	private final PatronRestrictionQueryService restrictionQueryService;
 	private final Clock clock;
 
 	@Override
@@ -276,7 +278,9 @@ public class LoanRequestQueryServiceImpl implements LoanRequestQueryService {
 		return familyQueryService.familyPatronsOf(request.getPatron().getId()).stream()
 				.map(family -> new StaffLoanRequestDetail.FamilyReceiver(family.getId(), family.getName(),
 						family.getLibrary().getName(),
-						family.getStatus() != PatronStatus.WITHDRAWN && !family.isSuspendedOn(today)))
+						family.getStatus() != PatronStatus.WITHDRAWN
+								&& !restrictionQueryService.isRestrictedFromReceiving(family.getId(),
+										request.getLendingLibrary().getId(), today)))
 				.toList();
 	}
 

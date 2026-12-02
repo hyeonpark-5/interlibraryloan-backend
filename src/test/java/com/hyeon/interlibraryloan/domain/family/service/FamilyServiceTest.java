@@ -4,6 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.hyeon.interlibraryloan.TestcontainersConfiguration;
+import com.hyeon.interlibraryloan.domain.book.entity.BibRecord;
+import com.hyeon.interlibraryloan.domain.book.entity.Item;
+import com.hyeon.interlibraryloan.domain.book.fixture.BookFixtures;
+import com.hyeon.interlibraryloan.domain.book.repository.BibRecordRepository;
+import com.hyeon.interlibraryloan.domain.book.repository.ItemRepository;
+import com.hyeon.interlibraryloan.domain.book.repository.MaterialTypeRepository;
 import com.hyeon.interlibraryloan.domain.family.dto.response.FamilyMemberView;
 import com.hyeon.interlibraryloan.domain.family.entity.FamilyMember;
 import com.hyeon.interlibraryloan.domain.family.exception.FamilyLinkException;
@@ -13,6 +19,8 @@ import com.hyeon.interlibraryloan.domain.family.repository.FamilyMemberRepositor
 import com.hyeon.interlibraryloan.domain.family.service.command.LinkFamilyCommand;
 import com.hyeon.interlibraryloan.domain.library.entity.Library;
 import com.hyeon.interlibraryloan.domain.library.repository.LibraryRepository;
+import com.hyeon.interlibraryloan.domain.loanrequest.entity.LoanRequest;
+import com.hyeon.interlibraryloan.domain.loanrequest.repository.LoanRequestRepository;
 import com.hyeon.interlibraryloan.domain.loanrequest.service.FixedClockTestConfiguration;
 import com.hyeon.interlibraryloan.domain.member.entity.AppUser;
 import com.hyeon.interlibraryloan.domain.member.entity.Patron;
@@ -22,6 +30,8 @@ import com.hyeon.interlibraryloan.domain.member.repository.PatronRepository;
 import com.hyeon.interlibraryloan.domain.member.repository.StaffRepository;
 import com.hyeon.interlibraryloan.domain.member.type.PatronStatus;
 import com.hyeon.interlibraryloan.domain.member.type.UserRole;
+import com.hyeon.interlibraryloan.domain.restriction.entity.PatronRestriction;
+import com.hyeon.interlibraryloan.domain.restriction.repository.PatronRestrictionRepository;
 import com.hyeon.interlibraryloan.global.common.Actor;
 import com.hyeon.interlibraryloan.global.config.FamilyProperties;
 import com.hyeon.interlibraryloan.global.exception.ErrorCode;
@@ -78,6 +88,21 @@ class FamilyServiceTest {
 	FamilyProperties familyProperties;
 
 	@Autowired
+	PatronRestrictionRepository restrictionRepository;
+
+	@Autowired
+	LoanRequestRepository loanRequestRepository;
+
+	@Autowired
+	BibRecordRepository bibRecordRepository;
+
+	@Autowired
+	ItemRepository itemRepository;
+
+	@Autowired
+	MaterialTypeRepository materialTypeRepository;
+
+	@Autowired
 	EntityManager entityManager;
 
 	Library gangnam;
@@ -103,17 +128,28 @@ class FamilyServiceTest {
 	}
 
 	private Patron patron(Library library, String name) {
-		return patron(library, name, PatronStatus.ACTIVE, null);
+		return patron(library, name, PatronStatus.ACTIVE);
 	}
 
-	private Patron patron(Library library, String name, PatronStatus status, LocalDate suspendedUntil) {
+	private Patron patron(Library library, String name, PatronStatus status) {
 		return patronRepository.save(Patron.builder()
 				.library(library)
 				.cardNumber("FAM-" + (++cardSequence))
 				.name(name)
 				.status(status)
-				.suspendedUntil(suspendedUntil)
 				.build());
+	}
+
+	/**
+	 * 제한의 근거가 될 요청을 하나 만든다. 그 이용자가 정독도서관 책을 신청한 것으로 한다.
+	 *
+	 * @param isbn 테스트 안에서 겹치지 않는 ISBN
+	 */
+	private Long requestOf(Patron patron, String isbn) {
+		BibRecord bib = bibRecordRepository.save(BookFixtures.bibRecord(isbn));
+		Item item = itemRepository.save(BookFixtures.availableItem(jeongdok, bib,
+				materialTypeRepository.findById("GENERAL").orElseThrow(), "EMT-FAM-" + isbn));
+		return loanRequestRepository.save(LoanRequest.create("LR-FAM-" + isbn, patron, item)).getId();
 	}
 
 	private Long link(Actor actor, Patron... patrons) {
@@ -237,27 +273,46 @@ class FamilyServiceTest {
 	void withdrawnPatronCannotBeLinked() {
 		// given
 		Patron parent = patron(gangnam, "홍길동");
-		Patron withdrawn = patron(gangnam, "홍길순", PatronStatus.WITHDRAWN, null);
+		Patron withdrawn = patron(gangnam, "홍길순", PatronStatus.WITHDRAWN);
 
 		// when, then
 		assertRejected(() -> link(gangnamLibrarian, parent, withdrawn), Rejection.MEMBER_NOT_ELIGIBLE);
 	}
 
 	@Test
-	@DisplayName("대출 정지 중인 이용자는 가족으로 묶을 수 없고, 정지 마지막 날이 지났으면 묶을 수 있다")
-	void suspendedPatronCannotBeLinked() {
+	@DisplayName("미수령 제한 중인 이용자는 가족으로 묶을 수 없고, 제한 마지막 날이 지났으면 묶을 수 있다")
+	void restrictedPatronCannotBeLinked() {
 		// given
 		LocalDate today = FixedClockTestConfiguration.TODAY;
 		Patron parent = patron(gangnam, "홍길동");
-		Patron suspendedToday = patron(gangnam, "홍길순", PatronStatus.SUSPENDED, today);
-		Patron suspendedForever = patron(gangnam, "홍판서", PatronStatus.SUSPENDED, null);
-		Patron suspensionOver = patron(gangnam, "홍길자", PatronStatus.SUSPENDED, today.minusDays(1));
+		Patron restrictedToday = patron(gangnam, "홍길순");
+		Patron restrictionOver = patron(gangnam, "홍길자");
+		restrictionRepository.save(PatronRestriction.unclaimed(restrictedToday, requestOf(restrictedToday, "9791190000079"),
+				today.minusDays(29), today, FixedClockTestConfiguration.NOW));
+		restrictionRepository.save(PatronRestriction.unclaimed(restrictionOver, requestOf(restrictionOver, "9791190000024"),
+				today.minusDays(30), today.minusDays(1), FixedClockTestConfiguration.NOW));
 
 		// when, then
-		assertRejected(() -> link(gangnamLibrarian, parent, suspendedToday), Rejection.MEMBER_NOT_ELIGIBLE);
-		assertRejected(() -> link(gangnamLibrarian, parent, suspendedForever), Rejection.MEMBER_NOT_ELIGIBLE);
-		Long groupId = link(gangnamLibrarian, parent, suspensionOver);
-		assertThat(memberIdsOf(groupId)).containsExactly(parent.getId(), suspensionOver.getId());
+		assertRejected(() -> link(gangnamLibrarian, parent, restrictedToday), Rejection.MEMBER_NOT_ELIGIBLE);
+		Long groupId = link(gangnamLibrarian, parent, restrictionOver);
+		assertThat(memberIdsOf(groupId)).containsExactly(parent.getId(), restrictionOver.getId());
+	}
+
+	@Test
+	@DisplayName("한 도서관에서만 연체 제한 중인 이용자는 가족으로 묶을 수 있다")
+	void overdueRestrictedPatronCanBeLinked() {
+		// given
+		LocalDate today = FixedClockTestConfiguration.TODAY;
+		Patron parent = patron(gangnam, "홍길동");
+		Patron overdue = patron(gangnam, "홍길순");
+		restrictionRepository.save(PatronRestriction.overdue(overdue, jeongdok, requestOf(overdue, "9791190000079"), today,
+				today.plusDays(3), FixedClockTestConfiguration.NOW));
+
+		// when
+		Long groupId = link(gangnamLibrarian, parent, overdue);
+
+		// then
+		assertThat(memberIdsOf(groupId)).containsExactly(parent.getId(), overdue.getId());
 	}
 
 	@Test

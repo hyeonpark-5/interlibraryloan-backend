@@ -11,7 +11,6 @@ import java.util.Set;
  * 판단은 {@link com.hyeon.interlibraryloan.domain.loanrequest.policy.LoanRequestEligibility}가 한다.
  *
  * @param patronStatus             이용자 상태
- * @param suspendedUntil           대출 정지 마지막 날. 정지가 아니면 null
  * @param overdueAtLendingLibrary  고른 자료의 도서관에서 빌린 책을 반납하지 않은 채 반납예정일이 지났는가.
  *                                 연체 제한은 연체 도서가 속한 도서관에만 걸린다
  * @param restrictedAtLendingLibrary 고른 자료의 도서관에서 이용 제한 기간인가.
@@ -28,7 +27,6 @@ import java.util.Set;
  */
 public record RequestConditions(
 		PatronStatus patronStatus,
-		LocalDate suspendedUntil,
 		boolean overdueAtLendingLibrary,
 		boolean restrictedAtLendingLibrary,
 		boolean restrictedForUnclaimed,

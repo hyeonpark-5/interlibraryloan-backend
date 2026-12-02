@@ -97,13 +97,12 @@ class LoanRequestPickupServiceTest extends LoanRequestFlowTestSupport {
 	}
 
 	/** 신청자와 가족으로 묶인 이용자를 만든다. 가족은 다른 도서관 이용자여도 된다 */
-	private Patron familyOfRequester(PatronStatus status, LocalDate suspendedUntil) {
+	private Patron familyOfRequester(PatronStatus status) {
 		Patron family = patronRepository.save(Patron.builder()
 				.library(jeongdok)
 				.cardNumber("MT-FLOW-FAMILY")
 				.name("테스트가족")
 				.status(status)
-				.suspendedUntil(suspendedUntil)
 				.build());
 		AppUser account = appUserRepository.save(AppUser.create("flow-test-family-verifier", UserRole.LIBRARIAN));
 		Staff verifier = staffRepository.save(Staff.create(account, "김사서", gangnam));
@@ -249,7 +248,7 @@ class LoanRequestPickupServiceTest extends LoanRequestFlowTestSupport {
 		@Test
 		@DisplayName("BR-16 가족으로 묶인 이용자는 대신 받을 수 있고, 대출 기록에 받은 사람으로 남는다")
 		void familyReceives() {
-			Patron family = familyOfRequester(PatronStatus.ACTIVE, null);
+			Patron family = familyOfRequester(PatronStatus.ACTIVE);
 
 			service.checkOut(new CheckOutLoanCommand(requestId, family.getId()), borrowingLibrarian);
 			flushAndClear();
@@ -261,27 +260,59 @@ class LoanRequestPickupServiceTest extends LoanRequestFlowTestSupport {
 		}
 
 		@Test
-		@DisplayName("가족이어도 대출 정지 중이면 대신 받을 수 없다")
-		void suspendedFamilyCannotReceive() {
-			Patron family = familyOfRequester(PatronStatus.SUSPENDED, FixedClockTestConfiguration.TODAY);
+		@DisplayName("가족이어도 미수령 제한 중이면 대신 받을 수 없다")
+		void unclaimedRestrictedFamilyCannotReceive() {
+			Patron family = familyOfRequester(PatronStatus.ACTIVE);
+			restrictionRepository.saveAndFlush(PatronRestriction.unclaimed(family, requestId,
+					FixedClockTestConfiguration.TODAY, FixedClockTestConfiguration.TODAY,
+					FixedClockTestConfiguration.NOW));
 
 			assertRejected(() -> service.checkOut(new CheckOutLoanCommand(requestId, family.getId()),
 					borrowingLibrarian), Rejection.RECEIVER_NOT_ELIGIBLE);
+		}
+
+		@Test
+		@DisplayName("가족이어도 이 책의 도서관에서 연체 제한 중이면 대신 받을 수 없다")
+		void familyRestrictedAtLendingLibraryCannotReceive() {
+			Patron family = familyOfRequester(PatronStatus.ACTIVE);
+			restrictionRepository.saveAndFlush(PatronRestriction.overdue(family, jeongdok, requestId,
+					FixedClockTestConfiguration.TODAY, FixedClockTestConfiguration.TODAY,
+					FixedClockTestConfiguration.NOW));
+
+			assertRejected(() -> service.checkOut(new CheckOutLoanCommand(requestId, family.getId()),
+					borrowingLibrarian), Rejection.RECEIVER_NOT_ELIGIBLE);
+		}
+
+		@Test
+		@DisplayName("다른 도서관에서만 연체 제한 중인 가족은 대신 받을 수 있다")
+		void familyRestrictedAtAnotherLibraryReceives() {
+			Patron family = familyOfRequester(PatronStatus.ACTIVE);
+			restrictionRepository.saveAndFlush(PatronRestriction.overdue(family, gangdong, requestId,
+					FixedClockTestConfiguration.TODAY, FixedClockTestConfiguration.TODAY,
+					FixedClockTestConfiguration.NOW));
+
+			service.checkOut(new CheckOutLoanCommand(requestId, family.getId()), borrowingLibrarian);
+			flushAndClear();
+
+			assertThat(reloadedRequest().getStatus()).isEqualTo(LoanRequestStatus.ON_LOAN);
 		}
 
 		@Test
 		@DisplayName("탈퇴한 가족은 대신 받을 수 없다")
 		void withdrawnFamilyCannotReceive() {
-			Patron family = familyOfRequester(PatronStatus.WITHDRAWN, null);
+			Patron family = familyOfRequester(PatronStatus.WITHDRAWN);
 
 			assertRejected(() -> service.checkOut(new CheckOutLoanCommand(requestId, family.getId()),
 					borrowingLibrarian), Rejection.RECEIVER_NOT_ELIGIBLE);
 		}
 
 		@Test
-		@DisplayName("정지 마지막 날이 지난 가족은 대신 받을 수 있다")
-		void familyReceivesAfterSuspensionEnds() {
-			Patron family = familyOfRequester(PatronStatus.SUSPENDED, FixedClockTestConfiguration.TODAY.minusDays(1));
+		@DisplayName("제한 마지막 날이 지난 가족은 대신 받을 수 있다")
+		void familyReceivesAfterRestrictionEnds() {
+			Patron family = familyOfRequester(PatronStatus.ACTIVE);
+			restrictionRepository.saveAndFlush(PatronRestriction.unclaimed(family, requestId,
+					FixedClockTestConfiguration.TODAY.minusDays(30), FixedClockTestConfiguration.TODAY.minusDays(1),
+					FixedClockTestConfiguration.NOW));
 
 			service.checkOut(new CheckOutLoanCommand(requestId, family.getId()), borrowingLibrarian);
 			flushAndClear();

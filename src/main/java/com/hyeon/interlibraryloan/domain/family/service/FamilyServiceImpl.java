@@ -12,6 +12,7 @@ import com.hyeon.interlibraryloan.domain.member.entity.Staff;
 import com.hyeon.interlibraryloan.domain.member.repository.PatronRepository;
 import com.hyeon.interlibraryloan.domain.member.repository.StaffRepository;
 import com.hyeon.interlibraryloan.domain.member.type.PatronStatus;
+import com.hyeon.interlibraryloan.domain.restriction.service.PatronRestrictionQueryService;
 import com.hyeon.interlibraryloan.global.common.Actor;
 import com.hyeon.interlibraryloan.global.common.ActorType;
 import com.hyeon.interlibraryloan.global.config.FamilyProperties;
@@ -55,6 +56,7 @@ public class FamilyServiceImpl implements FamilyService {
 	private final FamilyMemberRepository familyMemberRepository;
 	private final PatronRepository patronRepository;
 	private final StaffRepository staffRepository;
+	private final PatronRestrictionQueryService restrictionQueryService;
 	private final FamilyProperties familyProperties;
 	private final Clock clock;
 
@@ -154,16 +156,19 @@ public class FamilyServiceImpl implements FamilyService {
 		return patrons;
 	}
 
-	/** 탈퇴했거나 대출 정지 중인 이용자는 새로 묶을 수 없다 */
-	private static void requireLinkable(Collection<Patron> patrons, LocalDate today) {
+	/**
+	 * 탈퇴했거나 미수령 제한 중인 이용자는 새로 묶을 수 없다.
+	 * 한 도서관에만 걸린 연체 제한은 막지 않는다.
+	 */
+	private void requireLinkable(Collection<Patron> patrons, LocalDate today) {
 		for (Patron patron : patrons) {
 			if (patron.getStatus() == PatronStatus.WITHDRAWN) {
 				throw new FamilyLinkException(Rejection.MEMBER_NOT_ELIGIBLE,
 						"탈퇴한 이용자는 가족으로 묶을 수 없습니다: " + patron.getId());
 			}
-			if (patron.isSuspendedOn(today)) {
+			if (restrictionQueryService.isRestrictedForUnclaimed(patron.getId(), today)) {
 				throw new FamilyLinkException(Rejection.MEMBER_NOT_ELIGIBLE,
-						"대출 정지 중인 이용자는 가족으로 묶을 수 없습니다: " + patron.getId());
+						"이용이 제한된 기간인 이용자는 가족으로 묶을 수 없습니다: " + patron.getId());
 			}
 		}
 	}
