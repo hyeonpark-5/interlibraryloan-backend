@@ -32,7 +32,9 @@ public interface PatronRestrictionService {
 	 * 이 시각보다 뒤에 일어난 미수령만 센다.
 	 * <p>
 	 * 최근 몇 달만 세고(app.restriction.unclaimed.window-months), 미수령 제한을 받은 적이 있으면
-	 * 마지막 제한 뒤의 것만 센다. 제한을 받으면 0번부터 다시 세는 셈이다.
+	 * 마지막 제한이 끝난 뒤의 것만 센다. 제한이 끝나면 0번부터 다시 세는 셈이다.
+	 * 제한 기간에 생긴 미수령은 세지 않는다. 제한 중에는 도착한 책을 받을 수 없어 미수령이 생기기 쉽기 때문이다.
+	 * 제한 중이면 앞날의 시각을 돌려주므로 센 값이 0이 된다.
 	 */
 	Instant unclaimedCountingSince(Long patronId);
 

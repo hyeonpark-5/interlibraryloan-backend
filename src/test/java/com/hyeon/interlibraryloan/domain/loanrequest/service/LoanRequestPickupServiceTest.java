@@ -120,11 +120,7 @@ class LoanRequestPickupServiceTest extends LoanRequestFlowTestSupport {
 	 * @return 미수령으로 처리된 요청의 id
 	 */
 	private Long leaveUnclaimed(int sequence, LocalDate arrivedOn) {
-		clock.moveTo(arrivedOn);
-		Long loanRequestId = requestService.request(
-				new RequestLoanCommand(anotherJeongdokBook(sequence).getId()), requester).loanRequestId();
-		shipmentService.ship(new ShipLoanCommand(loanRequestId, null, null), lendingLibrarian);
-		shipmentService.arrive(loanRequestId, borrowingLibrarian);
+		Long loanRequestId = arrive(sequence, arrivedOn);
 		clock.moveTo(arrivedOn.plusDays(20));
 		service.expirePickup(loanRequestId, Actor.system());
 		return loanRequestId;
@@ -146,6 +142,16 @@ class LoanRequestPickupServiceTest extends LoanRequestFlowTestSupport {
 				.setParameter("id", earlier.getId())
 				.executeUpdate();
 		entityManager.clear();
+	}
+
+	/** 신청자가 정독도서관의 다른 책을 신청해 그날 도착했다 */
+	private Long arrive(int sequence, LocalDate arrivedOn) {
+		clock.moveTo(arrivedOn);
+		Long loanRequestId = requestService.request(
+				new RequestLoanCommand(anotherJeongdokBook(sequence).getId()), requester).loanRequestId();
+		shipmentService.ship(new ShipLoanCommand(loanRequestId, null, null), lendingLibrarian);
+		shipmentService.arrive(loanRequestId, borrowingLibrarian);
+		return loanRequestId;
 	}
 
 	private Item anotherJeongdokBook(int sequence) {
@@ -579,6 +585,37 @@ class LoanRequestPickupServiceTest extends LoanRequestFlowTestSupport {
 			assertThat(restrictionRepository.findAll()).hasSize(1);
 			assertThat(requestService.request(
 					new RequestLoanCommand(anotherJeongdokBook(4).getId()), requester)).isNotNull();
+		}
+
+		@Test
+		@DisplayName("제한 기간에 생긴 미수령은 세지 않는다. 제한이 끝난 뒤 세 번째에 다시 제한된다")
+		void unclaimedDuringRestrictionNotCounted() {
+			// given: 두 번 찾아가지 않았고, 7월 2일과 7월 10일에 도착한 책이 하나씩 있다
+			clock.moveTo(PICKUP_DUE.plusDays(1));
+			service.expirePickup(requestId, Actor.system());
+			leaveUnclaimed(1, june(11));
+			Long third = arrive(2, LocalDate.of(2098, 7, 2));
+			Long duringRestriction = arrive(3, LocalDate.of(2098, 7, 10));
+
+			// given: 7월 22일에 세 번째 미수령으로 8월 20일까지 제한됐고, 제한 중인 8월 1일에 또 미수령이 됐다
+			clock.moveTo(LocalDate.of(2098, 7, 22));
+			service.expirePickup(third, Actor.system());
+			clock.moveTo(LocalDate.of(2098, 8, 1));
+			service.expirePickup(duringRestriction, Actor.system());
+			assertThat(restrictionRepository.findAll()).hasSize(1);
+
+			// when: 제한이 끝난 뒤 두 번 찾아가지 않았다
+			leaveUnclaimed(4, LocalDate.of(2098, 8, 21));
+			leaveUnclaimed(5, LocalDate.of(2098, 9, 11));
+
+			// then: 제한 중의 미수령을 세지 않으므로 아직 두 번이다
+			assertThat(restrictionRepository.findAll()).hasSize(1);
+
+			// when: 한 번 더 찾아가지 않았다
+			leaveUnclaimed(6, LocalDate.of(2098, 10, 2));
+
+			// then: 세 번째라 다시 제한된다
+			assertThat(restrictionRepository.findAll()).hasSize(2);
 		}
 
 		@Test

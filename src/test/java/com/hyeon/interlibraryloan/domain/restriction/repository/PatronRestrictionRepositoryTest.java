@@ -161,15 +161,15 @@ class PatronRestrictionRepositoryTest {
 	}
 
 	@Test
-	@DisplayName("마지막으로 제한받은 시각은 사유별로 찾고, 받은 적이 없으면 비어 있다")
-	void lastCreatedAtByReason() {
+	@DisplayName("제한의 마지막 날은 사유별로 찾고, 받은 적이 없으면 비어 있다")
+	void lastEndsOnByReason() {
 		// given
 		savedOverdue();
 
 		// when, then
-		assertThat(restrictionRepository.findLastCreatedAt(patron.getId(), RestrictionReason.OVERDUE))
-				.contains(NOW);
-		assertThat(restrictionRepository.findLastCreatedAt(patron.getId(), RestrictionReason.UNCLAIMED))
+		assertThat(restrictionRepository.findLastEndsOn(patron.getId(), RestrictionReason.OVERDUE))
+				.contains(LAST_DAY);
+		assertThat(restrictionRepository.findLastEndsOn(patron.getId(), RestrictionReason.UNCLAIMED))
 				.isEmpty();
 	}
 

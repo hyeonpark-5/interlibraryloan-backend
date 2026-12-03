@@ -50,8 +50,10 @@ public class PatronRestrictionServiceImpl implements PatronRestrictionService {
 		Instant windowStart = ZonedDateTime.now(clock)
 				.minusMonths(properties.unclaimed().windowMonths())
 				.toInstant();
-		return restrictionRepository.findLastCreatedAt(patronId, RestrictionReason.UNCLAIMED)
-				.filter(lastRestrictedAt -> lastRestrictedAt.isAfter(windowStart))
+		// 제한 마지막 날의 다음 날 0시. 제한 기간에 생긴 미수령은 세지 않는다
+		return restrictionRepository.findLastEndsOn(patronId, RestrictionReason.UNCLAIMED)
+				.map(lastDay -> lastDay.plusDays(1).atStartOfDay(clock.getZone()).toInstant())
+				.filter(restrictionEnded -> restrictionEnded.isAfter(windowStart))
 				.orElse(windowStart);
 	}
 
