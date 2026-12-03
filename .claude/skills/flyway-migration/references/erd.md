@@ -122,8 +122,10 @@ Spring Batch 메타 테이블은 7단계에서 Flyway로 추가한다.
 
 ### 알림, 이벤트, 통계
 
-**notification**: id bigint PK · patron_id FK NN · loan_request_id FK · type varchar(30) NN CK(ARRIVED, NOT_SUPPLIED, DUE_SOON, DUE_TODAY, OVERDUE, FAMILY_INVITE) · message varchar(500) NN · source_event_id uuid · read_at timestamptz
-- 부분 UK (source_event_id, patron_id) where source_event_id is not null
+**notification**: id bigint PK · patron_id FK NN · loan_request_id FK · type varchar(30) NN CK(ARRIVED, UNFULFILLABLE) · message varchar(500) NN · read_at timestamptz · created_at timestamptz NN
+- 만든 뒤에 바뀌는 것은 read_at뿐이다. 엔티티는 요청을 id로만 가진다
+- 종류는 지금 만드는 것만 둔다. 반납 예정(DUE_SOON, DUE_TODAY)과 연체(OVERDUE) 알림은 만들 때 새 마이그레이션으로 더한다
+- source_event_id uuid와 부분 UK (source_event_id, patron_id) where source_event_id is not null 은 메시지로 알림을 만들게 될 때 더한다. 같은 메시지를 두 번 받아도 알림을 한 번만 만들기 위한 것이다
 
 **outbox_event**: id uuid PK · aggregate_type varchar(50) NN · aggregate_id bigint NN · event_type varchar(50) NN · payload jsonb NN · created_at timestamptz NN · published_at timestamptz
 
