@@ -19,7 +19,7 @@ public interface LibraryCalendarService {
 	/**
 	 * 반납예정일. 대출한 날에 정책의 대출 일수를 달력 날짜로 더하고, 그날이 휴관일이면 다음 개관일로 민다.
 	 *
-	 * @param libraryId 대출 일수와 휴관일의 기준이 되는 도서관
+	 * @param libraryId 대출 일수와 휴관일의 기준이 되는 도서관. 상호대차에서는 책을 가진 도서관(제공관)이다
 	 */
 	LocalDate loanDueDate(Long libraryId, LocalDate checkedOutOn);
 }

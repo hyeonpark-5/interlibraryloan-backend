@@ -211,6 +211,52 @@ class LoanRequestPickupServiceTest extends LoanRequestFlowTestSupport {
 		}
 
 		@Test
+		@DisplayName("BR-11 반납예정일의 휴관일은 책을 받은 도서관이 아니라 책을 가진 도서관의 것을 본다")
+		void dueDateFollowsLendingLibraryCalendar() {
+			// given: 강동도서관(첫째, 셋째 목요일 휴관)의 책을 강남도서관(첫째, 셋째 수요일 휴관)에서 받는다
+			MaterialType general = materialTypeRepository.findById("GENERAL").orElseThrow();
+			BibRecord bib = bibRecordRepository.save(BookFixtures.bibRecord(isbn(90)));
+			Item gangdongItem = itemRepository.save(
+					BookFixtures.availableItem(gangdong, bib, general, "EMB-DUE-1"));
+			Actor gangdongLibrarian = librarianAt(gangdong, "flow-test-gangdong");
+			Long gangdongRequestId = requestService.request(
+					new RequestLoanCommand(gangdongItem.getId()), requester).loanRequestId();
+			shipmentService.ship(new ShipLoanCommand(gangdongRequestId, null, null), gangdongLibrarian);
+			shipmentService.arrive(gangdongRequestId, borrowingLibrarian);
+
+			// when: 6월 3일에 찾아갔다
+			clock.moveTo(june(3));
+			service.checkOut(new CheckOutLoanCommand(gangdongRequestId, patron.getId()), borrowingLibrarian);
+			flushAndClear();
+
+			// then: 6월 3일 + 15일 = 18일(셋째 수요일). 강남은 쉬지만 강동은 여는 날이라 밀지 않는다
+			assertThat(loanRepository.findById(gangdongRequestId).orElseThrow().getDueDate()).isEqualTo(june(18));
+		}
+
+		@Test
+		@DisplayName("BR-11 반납예정일이 책을 가진 도서관의 휴관일이면 다음 개관일로 민다")
+		void dueDateRollsOverLendingLibraryClosure() {
+			// given: 강동도서관(첫째, 셋째 목요일 휴관)의 책
+			MaterialType general = materialTypeRepository.findById("GENERAL").orElseThrow();
+			BibRecord bib = bibRecordRepository.save(BookFixtures.bibRecord(isbn(91)));
+			Item gangdongItem = itemRepository.save(
+					BookFixtures.availableItem(gangdong, bib, general, "EMB-DUE-2"));
+			Actor gangdongLibrarian = librarianAt(gangdong, "flow-test-gangdong");
+			Long gangdongRequestId = requestService.request(
+					new RequestLoanCommand(gangdongItem.getId()), requester).loanRequestId();
+			shipmentService.ship(new ShipLoanCommand(gangdongRequestId, null, null), gangdongLibrarian);
+			shipmentService.arrive(gangdongRequestId, borrowingLibrarian);
+
+			// when: 6월 4일에 찾아갔다
+			clock.moveTo(june(4));
+			service.checkOut(new CheckOutLoanCommand(gangdongRequestId, patron.getId()), borrowingLibrarian);
+			flushAndClear();
+
+			// then: 6월 4일 + 15일 = 19일(셋째 목요일). 강남은 열지만 강동이 쉬는 날이라 20일로 민다
+			assertThat(loanRepository.findById(gangdongRequestId).orElseThrow().getDueDate()).isEqualTo(june(20));
+		}
+
+		@Test
 		@DisplayName("BR-11 반납예정일이 공휴일이면 다음 개관일로 민다")
 		void dueDateRollsOverHoliday() {
 			// given

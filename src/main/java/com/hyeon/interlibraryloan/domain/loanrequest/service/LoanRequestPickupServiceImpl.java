@@ -63,8 +63,9 @@ public class LoanRequestPickupServiceImpl implements LoanRequestPickupService {
 				.orElseThrow(() -> new NotFoundException(ErrorCode.PATRON_NOT_FOUND,
 						"받는 이용자가 없습니다: " + command.receiverPatronId()));
 		ActorRelation receiverRelation = actorRelationService.receiverRelationOf(receiver.getId(), loanRequest);
+		// 반납예정일은 책을 가진 도서관(제공관)의 대출 일수와 휴관일을 따른다
 		LocalDate dueDate = libraryCalendarService.loanDueDate(
-				loanRequest.getBorrowingLibrary().getId(), LocalDate.now(clock));
+				loanRequest.getLendingLibrary().getId(), LocalDate.now(clock));
 
 		loanRequest.checkOut(relation, receiverRelation);
 		requireEligibleProxy(receiver, receiverRelation, loanRequest, LocalDate.now(clock));
