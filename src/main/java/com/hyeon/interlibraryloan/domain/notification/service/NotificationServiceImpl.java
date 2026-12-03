@@ -1,0 +1,59 @@
+package com.hyeon.interlibraryloan.domain.notification.service;
+
+import com.hyeon.interlibraryloan.domain.member.entity.Patron;
+import com.hyeon.interlibraryloan.domain.notification.entity.Notification;
+import com.hyeon.interlibraryloan.domain.notification.repository.NotificationRepository;
+import com.hyeon.interlibraryloan.domain.notification.type.NotificationType;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.Objects;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * {@link NotificationService} 구현.
+ */
+@Service
+@RequiredArgsConstructor
+public class NotificationServiceImpl implements NotificationService {
+
+	/** 문장에 넣는 책 제목의 가장 긴 길이. 넘으면 뒤를 자르고 말줄임표를 붙인다 */
+	static final int MAX_TITLE_LENGTH = 100;
+
+	private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("M월 d일");
+
+	private final NotificationRepository notificationRepository;
+	private final Clock clock;
+
+	@Override
+	@Transactional
+	public void notifyArrived(Patron patron, Long loanRequestId, String bookTitle, String pickupLibraryName,
+			LocalDate pickupDueDate) {
+		Objects.requireNonNull(pickupLibraryName, "pickupLibraryName");
+		Objects.requireNonNull(pickupDueDate, "pickupDueDate");
+		String message = "신청하신 「%s」 도서가 %s에 도착했습니다. %s까지 찾아가 주세요."
+				.formatted(shortTitle(bookTitle), pickupLibraryName, pickupDueDate.format(DATE));
+		save(patron, NotificationType.ARRIVED, loanRequestId, message);
+	}
+
+	@Override
+	@Transactional
+	public void notifyUnfulfillable(Patron patron, Long loanRequestId, String bookTitle) {
+		String message = ("신청하신 「%s」 도서는 보내 드릴 수 없는 것으로 확인됐습니다."
+				+ " 신청을 취소하시거나 도서관의 연락을 기다려 주세요.").formatted(shortTitle(bookTitle));
+		save(patron, NotificationType.UNFULFILLABLE, loanRequestId, message);
+	}
+
+	private void save(Patron patron, NotificationType type, Long loanRequestId, String message) {
+		notificationRepository.save(
+				Notification.aboutLoanRequest(patron, type, loanRequestId, message, clock.instant()));
+	}
+
+	private static String shortTitle(String bookTitle) {
+		Objects.requireNonNull(bookTitle, "bookTitle");
+		String trimmed = bookTitle.strip();
+		return trimmed.length() <= MAX_TITLE_LENGTH ? trimmed : trimmed.substring(0, MAX_TITLE_LENGTH) + "…";
+	}
+}
