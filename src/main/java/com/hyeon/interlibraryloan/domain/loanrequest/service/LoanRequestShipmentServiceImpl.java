@@ -13,6 +13,7 @@ import com.hyeon.interlibraryloan.domain.loanrequest.type.ActorRelation;
 import com.hyeon.interlibraryloan.domain.loanrequest.type.LoanRequestAction;
 import com.hyeon.interlibraryloan.domain.loanrequest.type.LoanRequestStatus;
 import com.hyeon.interlibraryloan.domain.loanrequest.type.ShipmentDirection;
+import com.hyeon.interlibraryloan.domain.notification.service.NotificationService;
 import com.hyeon.interlibraryloan.global.common.Actor;
 import com.hyeon.interlibraryloan.global.exception.ErrorCode;
 import com.hyeon.interlibraryloan.global.exception.NotFoundException;
@@ -41,6 +42,7 @@ public class LoanRequestShipmentServiceImpl implements LoanRequestShipmentServic
 	private final ActorRelationService actorRelationService;
 	private final LibraryCalendarService libraryCalendarService;
 	private final LoanRequestHistoryRecorder historyRecorder;
+	private final NotificationService notificationService;
 	private final Clock clock;
 
 	@Override
@@ -74,6 +76,8 @@ public class LoanRequestShipmentServiceImpl implements LoanRequestShipmentServic
 		loanRequest.arrive(relation, pickupDueDate);
 		outboundShipmentOf(loanRequest).receive(now);
 		historyRecorder.record(loanRequest, from, LoanRequestAction.ARRIVE, actor, null, now);
+		notificationService.notifyArrived(loanRequest.getPatron(), loanRequest.getId(),
+				loanRequest.getBibRecord().getTitle(), loanRequest.getBorrowingLibrary().getName(), pickupDueDate);
 	}
 
 	private LoanRequest lock(Long loanRequestId) {

@@ -14,6 +14,7 @@ import com.hyeon.interlibraryloan.domain.loanrequest.type.ActorRelation;
 import com.hyeon.interlibraryloan.domain.loanrequest.type.CancelReasonCode;
 import com.hyeon.interlibraryloan.domain.loanrequest.type.LoanRequestAction;
 import com.hyeon.interlibraryloan.domain.loanrequest.type.LoanRequestStatus;
+import com.hyeon.interlibraryloan.domain.notification.service.NotificationService;
 import com.hyeon.interlibraryloan.global.common.Actor;
 import com.hyeon.interlibraryloan.global.exception.ErrorCode;
 import com.hyeon.interlibraryloan.global.exception.InvalidInputException;
@@ -41,6 +42,7 @@ public class LoanRequestCancelServiceImpl implements LoanRequestCancelService {
 	private final ItemRepository itemRepository;
 	private final ActorRelationService actorRelationService;
 	private final LoanRequestHistoryRecorder historyRecorder;
+	private final NotificationService notificationService;
 	private final Clock clock;
 
 	@Override
@@ -57,6 +59,8 @@ public class LoanRequestCancelServiceImpl implements LoanRequestCancelService {
 		cancellationRepository.save(cancellation);
 		historyRecorder.record(loanRequest, from, LoanRequestAction.MARK_UNFULFILLABLE, actor,
 				command.reason().name(), clock.instant());
+		notificationService.notifyUnfulfillable(loanRequest.getPatron(), loanRequest.getId(),
+				loanRequest.getBibRecord().getTitle());
 	}
 
 	@Override

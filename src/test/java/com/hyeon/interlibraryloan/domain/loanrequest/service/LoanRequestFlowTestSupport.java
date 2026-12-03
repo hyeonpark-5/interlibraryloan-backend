@@ -26,6 +26,8 @@ import com.hyeon.interlibraryloan.domain.member.fixture.MemberFixtures;
 import com.hyeon.interlibraryloan.domain.member.repository.AppUserRepository;
 import com.hyeon.interlibraryloan.domain.member.repository.PatronRepository;
 import com.hyeon.interlibraryloan.domain.member.type.UserRole;
+import com.hyeon.interlibraryloan.domain.notification.entity.Notification;
+import com.hyeon.interlibraryloan.domain.notification.repository.NotificationRepository;
 import com.hyeon.interlibraryloan.global.common.Actor;
 import jakarta.persistence.EntityManager;
 import java.util.List;
@@ -71,6 +73,9 @@ abstract class LoanRequestFlowTestSupport {
 
 	@Autowired
 	protected LoanRequestRepository loanRequestRepository;
+
+	@Autowired
+	protected NotificationRepository notificationRepository;
 
 	@Autowired
 	protected LoanRequestHistoryRepository historyRepository;
@@ -138,6 +143,14 @@ abstract class LoanRequestFlowTestSupport {
 
 	protected List<LoanRequestHistory> history() {
 		return historyRepository.findByLoanRequestIdOrderByOccurredAtAscIdAsc(requestId);
+	}
+
+	/** 이 요청에 대해 남은 알림. 만든 순서대로 */
+	protected List<Notification> notifications() {
+		return notificationRepository.findAll().stream()
+				.filter(notification -> requestId.equals(notification.getLoanRequestId()))
+				.sorted(java.util.Comparator.comparing(Notification::getId))
+				.toList();
 	}
 
 	protected void assertRejected(ThrowingCallable action, Rejection rejection) {

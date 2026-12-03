@@ -133,7 +133,8 @@ class LoanRequestActionConcurrencyTest {
 		clock.reset();
 		String requests = "select r.id from loan_request r join item i on i.id = r.item_id where i.barcode = '"
 				+ BARCODE + "'";
-		for (String table : List.of("loan", "shipment", "loan_request_cancellation", "loan_request_history")) {
+		for (String table : List.of("loan", "shipment", "loan_request_cancellation", "loan_request_history",
+				"notification")) {
 			jdbcTemplate.update("delete from " + table + " where loan_request_id in (" + requests + ")");
 		}
 		jdbcTemplate.update("delete from loan_request where id in (" + requests + ")");

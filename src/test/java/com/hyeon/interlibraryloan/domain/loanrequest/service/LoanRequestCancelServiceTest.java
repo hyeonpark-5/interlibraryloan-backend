@@ -36,6 +36,8 @@ import com.hyeon.interlibraryloan.domain.member.fixture.MemberFixtures;
 import com.hyeon.interlibraryloan.domain.member.repository.AppUserRepository;
 import com.hyeon.interlibraryloan.domain.member.repository.PatronRepository;
 import com.hyeon.interlibraryloan.domain.member.type.UserRole;
+import com.hyeon.interlibraryloan.domain.notification.repository.NotificationRepository;
+import com.hyeon.interlibraryloan.domain.notification.type.NotificationType;
 import com.hyeon.interlibraryloan.global.common.Actor;
 import com.hyeon.interlibraryloan.global.common.ActorType;
 import com.hyeon.interlibraryloan.global.exception.InvalidInputException;
@@ -95,6 +97,9 @@ class LoanRequestCancelServiceTest {
 
 	@Autowired
 	LoanRequestHistoryRepository historyRepository;
+
+	@Autowired
+	NotificationRepository notificationRepository;
 
 	@Autowired
 	EntityManager entityManager;
@@ -333,6 +338,14 @@ class LoanRequestCancelServiceTest {
 				assertThat(row.getAction()).isEqualTo(LoanRequestAction.MARK_UNFULFILLABLE);
 				assertThat(row.getActorType()).isEqualTo(ActorType.LIBRARIAN);
 				assertThat(row.getNote()).isEqualTo("NOT_ON_SHELF");
+			});
+
+			// then: 신청자에게 발송 불가 알림이 한 건 남는다
+			assertThat(notificationRepository.findAll()).singleElement().satisfies(notification -> {
+				assertThat(notification.getPatron().getId()).isEqualTo(requester.patronId());
+				assertThat(notification.getLoanRequestId()).isEqualTo(requestId);
+				assertThat(notification.getType()).isEqualTo(NotificationType.UNFULFILLABLE);
+				assertThat(notification.getMessage()).contains(item.getBibRecord().getTitle());
 			});
 		}
 

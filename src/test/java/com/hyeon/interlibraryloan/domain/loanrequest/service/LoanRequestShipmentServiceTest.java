@@ -19,6 +19,7 @@ import com.hyeon.interlibraryloan.domain.loanrequest.type.CancelReasonCode;
 import com.hyeon.interlibraryloan.domain.loanrequest.type.LoanRequestAction;
 import com.hyeon.interlibraryloan.domain.loanrequest.type.LoanRequestStatus;
 import com.hyeon.interlibraryloan.domain.loanrequest.type.ShipmentDirection;
+import com.hyeon.interlibraryloan.domain.notification.type.NotificationType;
 import com.hyeon.interlibraryloan.global.common.ActorType;
 import com.hyeon.interlibraryloan.global.exception.NotFoundException;
 import java.time.LocalDate;
@@ -197,6 +198,22 @@ class LoanRequestShipmentServiceTest extends LoanRequestFlowTestSupport {
 				assertThat(row.getAction()).isEqualTo(LoanRequestAction.ARRIVE);
 				assertThat(row.getActorUser().getId()).isEqualTo(borrowingLibrarian.userId());
 			});
+
+			// then: 신청자에게 도착 알림이 한 건 남는다. 찾아갈 곳은 요청관이고 기한은 수령 기한이다
+			assertThat(notifications()).singleElement().satisfies(notification -> {
+				assertThat(notification.getPatron().getId()).isEqualTo(patron.getId());
+				assertThat(notification.getType()).isEqualTo(NotificationType.ARRIVED);
+				assertThat(notification.getMessage()).contains(item.getBibRecord().getTitle(), gangnam.getName(),
+						"6월 9일까지");
+			});
+		}
+
+		@Test
+		@DisplayName("도착 확인이 거부되면 알림도 남지 않는다")
+		void noNotificationWhenRejected() {
+			assertRejected(() -> service.arrive(requestId, lendingLibrarian), Rejection.NOT_PERMITTED);
+
+			assertThat(notifications()).isEmpty();
 		}
 
 		@Test
