@@ -30,7 +30,6 @@ import com.hyeon.interlibraryloan.domain.loanrequest.type.PatronRequestScope;
 import com.hyeon.interlibraryloan.domain.loanrequest.type.PatronStage;
 import com.hyeon.interlibraryloan.domain.member.entity.Patron;
 import com.hyeon.interlibraryloan.domain.member.policy.PatronNameMask;
-import com.hyeon.interlibraryloan.domain.restriction.service.PatronRestrictionQueryService;
 import com.hyeon.interlibraryloan.global.common.Actor;
 import com.hyeon.interlibraryloan.global.common.ActorType;
 import com.hyeon.interlibraryloan.global.exception.ErrorCode;
@@ -84,7 +83,7 @@ public class LoanRequestQueryServiceImpl implements LoanRequestQueryService {
 	private final LoanRequestHistoryRepository historyRepository;
 	private final ActorRelationService actorRelationService;
 	private final FamilyQueryService familyQueryService;
-	private final PatronRestrictionQueryService restrictionQueryService;
+	private final ReceivingRestrictionChecker receivingRestrictionChecker;
 	private final Clock clock;
 
 	@Override
@@ -158,6 +157,7 @@ public class LoanRequestQueryServiceImpl implements LoanRequestQueryService {
 		LocalDate today = LocalDate.now(clock);
 		Item item = request.getItem();
 		BibRecord bib = request.getBibRecord();
+		Boolean requesterEligible = requesterEligible(request, actor, today);
 
 		return new StaffLoanRequestDetail(
 				request.getId(),
@@ -166,7 +166,8 @@ public class LoanRequestQueryServiceImpl implements LoanRequestQueryService {
 				relation,
 				availableActions(request, relation, today),
 				patronInfo(request, actor),
-				familyReceivers(request, actor, today),
+				requesterEligible,
+				familyReceivers(request, actor, today, requesterEligible),
 				new StaffLoanRequestDetail.Book(bib.getTitle(), bib.getVolume(), bib.getAuthor(),
 						bib.getPublisher(), bib.getPublishedYear(), bib.getIsbn13()),
 				new StaffLoanRequestDetail.ItemInfo(item.getId(), item.getBarcode(), item.getCallNumber(),
@@ -270,16 +271,26 @@ public class LoanRequestQueryServiceImpl implements LoanRequestQueryService {
 	}
 
 	/** 신청자 대신 받을 수 있는 가족. 책을 건네는 요청관 사서에게만 보여준다 */
-	private List<StaffLoanRequestDetail.FamilyReceiver> familyReceivers(LoanRequest request, Actor actor,
-			LocalDate today) {
+	/** 신청자가 지금 책을 받을 수 있는가. 요청관 사서가 아니면 null */
+	private Boolean requesterEligible(LoanRequest request, Actor actor, LocalDate today) {
 		if (!Objects.equals(actor.libraryId(), request.getBorrowingLibrary().getId())) {
+			return null;
+		}
+		return !receivingRestrictionChecker.isRestricted(request.getPatron().getId(),
+				request.getLendingLibrary().getId(), today);
+	}
+
+	private List<StaffLoanRequestDetail.FamilyReceiver> familyReceivers(LoanRequest request, Actor actor,
+			LocalDate today, Boolean requesterEligible) {
+		if (requesterEligible == null) {
 			return List.of();
 		}
 		return familyQueryService.familyPatronsOf(request.getPatron().getId()).stream()
 				.map(family -> new StaffLoanRequestDetail.FamilyReceiver(family.getId(), family.getName(),
 						family.getLibrary().getName(),
-						family.getStatus() != PatronStatus.WITHDRAWN
-								&& !restrictionQueryService.isRestrictedFromReceiving(family.getId(),
+						requesterEligible
+								&& family.getStatus() != PatronStatus.WITHDRAWN
+								&& !receivingRestrictionChecker.isRestricted(family.getId(),
 										request.getLendingLibrary().getId(), today)))
 				.toList();
 	}

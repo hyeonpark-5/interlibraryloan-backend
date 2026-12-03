@@ -69,7 +69,7 @@ class StaffLoanRequestQueryControllerTest {
 				7L, "LR-20261130-000001", LoanRequestStatus.ARRIVED, ActorRelation.LENDING_LIBRARIAN,
 				List.of(),
 				new StaffLoanRequestDetail.PatronInfo(null, "조*호", null, true),
-				List.of(),
+				null, List.of(),
 				new StaffLoanRequestDetail.Book("합성 도서 11 (부록 있음)", null, "합성 저자 11", "합성 출판사",
 						(short) 2020, "9791199990111"),
 				new StaffLoanRequestDetail.ItemInfo(31L, "SMP-MJ-11", "813.7-합11", "종합자료실", "별책 부록 1권",
@@ -127,7 +127,7 @@ class StaffLoanRequestQueryControllerTest {
 				base.loanRequestId(), base.requestNo(), base.status(), ActorRelation.BORROWING_LIBRARIAN,
 				List.of(LoanRequestAction.CHECK_OUT, LoanRequestAction.EXPIRE_PICKUP),
 				new StaffLoanRequestDetail.PatronInfo(20L, "조수호", "MA000001", false),
-				List.of(new StaffLoanRequestDetail.FamilyReceiver(21L, "조수진", "정독도서관", true),
+				true, List.of(new StaffLoanRequestDetail.FamilyReceiver(21L, "조수진", "정독도서관", true),
 						new StaffLoanRequestDetail.FamilyReceiver(22L, "조수민", "요청도서관", false)),
 				base.book(), base.item(), base.lendingLibrary(), base.borrowingLibrary(), base.requestedAt(),
 				base.pickupDueDate(), base.loan(), base.shipments(), base.cancellation(), base.history()));
@@ -139,6 +139,7 @@ class StaffLoanRequestQueryControllerTest {
 				.andExpect(jsonPath("$.availableActions[0]").value("CHECK_OUT"))
 				.andExpect(jsonPath("$.availableActions[1]").value("EXPIRE_PICKUP"))
 				.andExpect(jsonPath("$.patron.patronId").value(20))
+				.andExpect(jsonPath("$.requesterEligible").value(true))
 				.andExpect(jsonPath("$.familyReceivers.length()").value(2))
 				.andExpect(jsonPath("$.familyReceivers[0].patronId").value(21))
 				.andExpect(jsonPath("$.familyReceivers[0].name").value("조수진"))

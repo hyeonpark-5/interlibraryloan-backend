@@ -233,6 +233,27 @@ class LoanRequestStaffQueryTest extends LoanRequestFlowTestSupport {
 							tuple(restricted.getId(), "가족둘", false),
 							tuple(withdrawn.getId(), "가족셋", false));
 			assertThat(detail.familyReceivers().getFirst().libraryName()).isEqualTo(jeongdok.getName());
+			assertThat(detail.requesterEligible()).isTrue();
+		}
+
+		@Test
+		@DisplayName("신청자가 이용 제한 중이면 신청자도 가족도 받을 수 없다고 알려준다")
+		void restrictedRequester() {
+			Patron active = familyMember("MT-FAM-1", "가족하나", PatronStatus.ACTIVE);
+			// 신청자는 오늘 이 책의 도서관(정독도서관)에서 연체 제한 중이다
+			jdbcTemplate.update("insert into patron_restriction"
+					+ " (id, patron_id, library_id, reason, starts_on, ends_on, loan_request_id, created_at)"
+					+ " values (nextval('patron_restriction_seq'), ?, ?, 'OVERDUE', ?, ?, ?, now())",
+					patron.getId(), jeongdok.getId(), FixedClockTestConfiguration.TODAY,
+					FixedClockTestConfiguration.TODAY, requestId);
+
+			StaffLoanRequestDetail detail = detailFor(borrowingLibrarian);
+
+			assertThat(detail.requesterEligible()).isFalse();
+			assertThat(detail.familyReceivers())
+					.extracting(StaffLoanRequestDetail.FamilyReceiver::patronId,
+							StaffLoanRequestDetail.FamilyReceiver::eligible)
+					.containsExactly(tuple(active.getId(), false));
 		}
 
 		@Test
@@ -242,6 +263,7 @@ class LoanRequestStaffQueryTest extends LoanRequestFlowTestSupport {
 
 			for (Actor librarian : new Actor[] {lendingLibrarian, otherLibrarian}) {
 				assertThat(detailFor(librarian).familyReceivers()).isEmpty();
+				assertThat(detailFor(librarian).requesterEligible()).isNull();
 			}
 		}
 	}

@@ -15,6 +15,8 @@ import java.util.List;
  *
  * @param relation         보는 사서가 이 요청에서 어느 쪽인지
  * @param availableActions 그 사서가 지금 할 수 있는 행동. 화면의 버튼 목록이다
+ * @param requesterEligible 신청자가 지금 책을 받을 수 있는가. 이용 제한 중이면 본인도 가족도 받을 수 없다.
+ *                          요청관 사서에게만 보여주고, 그 밖에는 null
  * @param familyReceivers  신청자 대신 책을 받을 수 있는 가족. 요청관 사서에게만 보여주고, 그 밖에는 빈 목록이다
  * @param pickupDueDate    수령 기한. 도착한 뒤에 있다
  * @param loan             대출 기록. 대출하기 전에는 없다
@@ -23,7 +25,7 @@ import java.util.List;
  */
 public record StaffLoanRequestDetail(Long loanRequestId, String requestNo, LoanRequestStatus status,
 		ActorRelation relation, List<LoanRequestAction> availableActions, PatronInfo patron,
-		List<FamilyReceiver> familyReceivers, Book book, ItemInfo item,
+		Boolean requesterEligible, List<FamilyReceiver> familyReceivers, Book book, ItemInfo item,
 		LibraryInfo lendingLibrary, LibraryInfo borrowingLibrary, Instant requestedAt, LocalDate pickupDueDate,
 		LoanInfo loan, List<ShipmentInfo> shipments, CancellationInfo cancellation, List<HistoryRow> history) {
 
@@ -43,7 +45,7 @@ public record StaffLoanRequestDetail(Long loanRequestId, String requestNo, LoanR
 	 * 요청관 사서는 책을 건네기 전에 신분을 확인해야 하므로 이름을 가리지 않는다.
 	 *
 	 * @param patronId 대출 처리에서 책을 받는 사람으로 넣는 값
-	 * @param eligible 지금 대신 받을 수 있는가. 탈퇴했거나, 미수령 제한 중이거나, 이 책의 도서관에서 이용 제한 중이면 받을 수 없다
+	 * @param eligible 지금 대신 받을 수 있는가. 신청자가 이용 제한 중이거나, 이 가족이 탈퇴했거나 이용 제한 중이면 받을 수 없다
 	 */
 	public record FamilyReceiver(Long patronId, String name, String libraryName, boolean eligible) {
 	}

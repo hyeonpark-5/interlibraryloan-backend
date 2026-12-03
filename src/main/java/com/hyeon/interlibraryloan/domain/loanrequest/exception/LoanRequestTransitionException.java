@@ -24,6 +24,8 @@ public class LoanRequestTransitionException extends BusinessException {
 		INVALID_RECEIVER(ErrorCode.INVALID_RECEIVER),
 		/** 가족이지만 탈퇴했거나 이용 제한 중이라 대신 받을 수 없음 */
 		RECEIVER_NOT_ELIGIBLE(ErrorCode.RECEIVER_NOT_ELIGIBLE),
+		/** 신청자가 이용 제한 중이라 본인도 가족도 책을 받을 수 없음 */
+		REQUESTER_RESTRICTED(ErrorCode.REQUESTER_RESTRICTED),
 		/** 수령 기한이 아직 지나지 않았는데 미수령으로 처리하려 함 */
 		PICKUP_DEADLINE_NOT_PASSED(ErrorCode.PICKUP_DEADLINE_NOT_PASSED),
 		/** 부록이 딸린 책인데 부록이 함께 돌아왔는지 확인하지 않고 반납받으려 함 */

@@ -33,6 +33,7 @@ public enum ErrorCode {
 	CANCEL_REASON_NOT_ALLOWED(HttpStatus.FORBIDDEN, "고를 수 없는 취소 사유입니다"),
 	INVALID_RECEIVER(HttpStatus.UNPROCESSABLE_CONTENT, "신청자 본인이나 가족에게만 대출할 수 있습니다"),
 	RECEIVER_NOT_ELIGIBLE(HttpStatus.UNPROCESSABLE_CONTENT, "지금은 책을 대신 받을 수 없는 가족입니다"),
+	REQUESTER_RESTRICTED(HttpStatus.UNPROCESSABLE_CONTENT, "신청자가 이용 제한 중이라 책을 내줄 수 없습니다"),
 	PICKUP_DEADLINE_NOT_PASSED(HttpStatus.CONFLICT, "수령 기한이 아직 지나지 않았습니다"),
 	ACCESSORY_NOT_CONFIRMED(HttpStatus.UNPROCESSABLE_CONTENT, "부록을 확인해야 반납받을 수 있습니다"),
 

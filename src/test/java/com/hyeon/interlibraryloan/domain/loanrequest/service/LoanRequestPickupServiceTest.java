@@ -130,6 +130,24 @@ class LoanRequestPickupServiceTest extends LoanRequestFlowTestSupport {
 		return loanRequestId;
 	}
 
+	/**
+	 * 신청자가 정독도서관의 다른 책을 빌려 반납예정일을 어제로 넘겼고 아직 반납하지 않았다.
+	 * 대출 기록을 직접 넣는다. 시계는 옮기지 않는다.
+	 */
+	private void leaveRequesterOverdue(int sequence) {
+		LoanRequest earlier = loanRequestRepository.save(
+				LoanRequest.create("LR-TEST-OVERDUE-" + sequence, patron, anotherJeongdokBook(sequence)));
+		loanRepository.saveAndFlush(Loan.checkOut(earlier, patron,
+				FixedClockTestConfiguration.NOW.minusSeconds(86_400L * 16),
+				FixedClockTestConfiguration.TODAY.minusDays(1)));
+		entityManager.createNativeQuery(
+						"update loan_request set status = 'ON_LOAN', pickup_due_date = :pickupDue where id = :id")
+				.setParameter("pickupDue", FixedClockTestConfiguration.TODAY.minusDays(16))
+				.setParameter("id", earlier.getId())
+				.executeUpdate();
+		entityManager.clear();
+	}
+
 	private Item anotherJeongdokBook(int sequence) {
 		MaterialType general = materialTypeRepository.findById("GENERAL").orElseThrow();
 		BibRecord bib = bibRecordRepository.save(BookFixtures.bibRecord(isbn(sequence)));
@@ -361,6 +379,67 @@ class LoanRequestPickupServiceTest extends LoanRequestFlowTestSupport {
 					FixedClockTestConfiguration.NOW));
 
 			service.checkOut(new CheckOutLoanCommand(requestId, family.getId()), borrowingLibrarian);
+			flushAndClear();
+
+			assertThat(reloadedRequest().getStatus()).isEqualTo(LoanRequestStatus.ON_LOAN);
+		}
+
+		@Test
+		@DisplayName("신청자가 미수령 제한 중이면 본인도 가족도 받을 수 없고, 책은 도착 상태로 남는다")
+		void unclaimedRestrictedRequesterCannotReceive() {
+			Patron family = familyOfRequester(PatronStatus.ACTIVE);
+			restrictionRepository.saveAndFlush(PatronRestriction.unclaimed(patron, requestId,
+					FixedClockTestConfiguration.TODAY, FixedClockTestConfiguration.TODAY,
+					FixedClockTestConfiguration.NOW));
+
+			// 거절되면 실제로는 트랜잭션이 되돌려진다. 테스트는 한 트랜잭션이라, 읽어 둔 요청을 버려 그 상황을 만든다
+			assertRejected(() -> checkOutToRequester(borrowingLibrarian), Rejection.REQUESTER_RESTRICTED);
+			entityManager.clear();
+			assertRejected(() -> service.checkOut(new CheckOutLoanCommand(requestId, family.getId()),
+					borrowingLibrarian), Rejection.REQUESTER_RESTRICTED);
+			entityManager.clear();
+			assertStillArrived(3);
+		}
+
+		@Test
+		@DisplayName("신청자가 이 책의 도서관에서 연체 제한 중이면 받을 수 없다")
+		void requesterRestrictedAtLendingLibraryCannotReceive() {
+			restrictionRepository.saveAndFlush(PatronRestriction.overdue(patron, jeongdok, requestId,
+					FixedClockTestConfiguration.TODAY, FixedClockTestConfiguration.TODAY,
+					FixedClockTestConfiguration.NOW));
+
+			assertRejected(() -> checkOutToRequester(borrowingLibrarian), Rejection.REQUESTER_RESTRICTED);
+		}
+
+		@Test
+		@DisplayName("신청자가 이 책의 도서관 책을 연체하고 아직 반납하지 않았으면 받을 수 없다")
+		void requesterWithOverdueLoanCannotReceive() {
+			leaveRequesterOverdue(71);
+
+			assertRejected(() -> checkOutToRequester(borrowingLibrarian), Rejection.REQUESTER_RESTRICTED);
+		}
+
+		@Test
+		@DisplayName("신청자가 다른 도서관에서만 연체 제한 중이면 받을 수 있다")
+		void requesterRestrictedAtAnotherLibraryReceives() {
+			restrictionRepository.saveAndFlush(PatronRestriction.overdue(patron, gangdong, requestId,
+					FixedClockTestConfiguration.TODAY, FixedClockTestConfiguration.TODAY,
+					FixedClockTestConfiguration.NOW));
+
+			checkOutToRequester(borrowingLibrarian);
+			flushAndClear();
+
+			assertThat(reloadedRequest().getStatus()).isEqualTo(LoanRequestStatus.ON_LOAN);
+		}
+
+		@Test
+		@DisplayName("제한 마지막 날이 지난 신청자는 받을 수 있다")
+		void requesterReceivesAfterRestrictionEnds() {
+			restrictionRepository.saveAndFlush(PatronRestriction.unclaimed(patron, requestId,
+					FixedClockTestConfiguration.TODAY.minusDays(30), FixedClockTestConfiguration.TODAY.minusDays(1),
+					FixedClockTestConfiguration.NOW));
+
+			checkOutToRequester(borrowingLibrarian);
 			flushAndClear();
 
 			assertThat(reloadedRequest().getStatus()).isEqualTo(LoanRequestStatus.ON_LOAN);

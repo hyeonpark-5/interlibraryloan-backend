@@ -15,7 +15,6 @@ import com.hyeon.interlibraryloan.domain.loanrequest.type.LoanRequestStatus;
 import com.hyeon.interlibraryloan.domain.member.entity.Patron;
 import com.hyeon.interlibraryloan.domain.member.repository.PatronRepository;
 import com.hyeon.interlibraryloan.domain.member.type.PatronStatus;
-import com.hyeon.interlibraryloan.domain.restriction.service.PatronRestrictionQueryService;
 import com.hyeon.interlibraryloan.domain.restriction.service.PatronRestrictionService;
 import com.hyeon.interlibraryloan.global.common.Actor;
 import com.hyeon.interlibraryloan.global.exception.ErrorCode;
@@ -47,7 +46,7 @@ public class LoanRequestPickupServiceImpl implements LoanRequestPickupService {
 	private final LoanRequestHistoryRecorder historyRecorder;
 	private final LoanRequestHistoryRepository historyRepository;
 	private final PatronRestrictionService restrictionService;
-	private final PatronRestrictionQueryService restrictionQueryService;
+	private final ReceivingRestrictionChecker receivingRestrictionChecker;
 	private final Clock clock;
 
 	@Override
@@ -68,13 +67,26 @@ public class LoanRequestPickupServiceImpl implements LoanRequestPickupService {
 				loanRequest.getLendingLibrary().getId(), LocalDate.now(clock));
 
 		loanRequest.checkOut(relation, receiverRelation);
+		requireUnrestrictedRequester(loanRequest, LocalDate.now(clock));
 		requireEligibleProxy(receiver, receiverRelation, loanRequest, LocalDate.now(clock));
 		loanRepository.save(Loan.checkOut(loanRequest, receiver, now, dueDate));
 		historyRecorder.record(loanRequest, from, LoanRequestAction.CHECK_OUT, actor, null, now);
 	}
 
 	/**
-	 * 가족이 대신 받으려면 탈퇴하지 않았고, 미수령 제한 중이 아니고, 이 책의 도서관에서 제한 중도 아니어야 한다.
+	 * 신청자가 이용 제한 중이면 본인도 가족도 책을 받을 수 없다.
+	 * 책은 도착 상태로 남고, 수령 기한이 지나면 미수령으로 처리된다.
+	 */
+	private void requireUnrestrictedRequester(LoanRequest loanRequest, LocalDate today) {
+		Long requesterId = loanRequest.getPatron().getId();
+		if (receivingRestrictionChecker.isRestricted(requesterId, loanRequest.getLendingLibrary().getId(), today)) {
+			throw new LoanRequestTransitionException(Rejection.REQUESTER_RESTRICTED,
+					"신청자가 이용 제한 중입니다: " + requesterId);
+		}
+	}
+
+	/**
+	 * 가족이 대신 받으려면 탈퇴하지 않았고, 그 가족도 이용 제한 중이 아니어야 한다.
 	 * 신청자 본인이 받는 경우에는 이 확인을 하지 않는다.
 	 */
 	private void requireEligibleProxy(Patron receiver, ActorRelation receiverRelation, LoanRequest loanRequest,
@@ -86,7 +98,7 @@ public class LoanRequestPickupServiceImpl implements LoanRequestPickupService {
 			throw new LoanRequestTransitionException(Rejection.RECEIVER_NOT_ELIGIBLE,
 					"탈퇴한 이용자는 대신 받을 수 없습니다: " + receiver.getId());
 		}
-		if (restrictionQueryService.isRestrictedFromReceiving(receiver.getId(),
+		if (receivingRestrictionChecker.isRestricted(receiver.getId(),
 				loanRequest.getLendingLibrary().getId(), today)) {
 			throw new LoanRequestTransitionException(Rejection.RECEIVER_NOT_ELIGIBLE,
 					"이용이 제한된 기간인 이용자는 대신 받을 수 없습니다: " + receiver.getId());
