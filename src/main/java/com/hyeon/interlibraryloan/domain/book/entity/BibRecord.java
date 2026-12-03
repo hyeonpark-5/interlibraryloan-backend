@@ -57,6 +57,14 @@ public class BibRecord extends BaseTimeEntity {
 	@Column(name = "kdc", length = 20)
 	private String kdc;
 
+	/**
+	 * 검색용 값. 제목과 저자를 소문자로 이어 붙인 것으로, DB가 스스로 채운다 (생성 컬럼).
+	 * 검색 쿼리의 조건으로만 쓰고 코드에서 값을 넣거나 읽지 않는다.
+	 */
+	@Getter(AccessLevel.NONE)
+	@Column(name = "search_text", insertable = false, updatable = false)
+	private String searchText;
+
 	@Builder
 	private BibRecord(Isbn isbn, String title, String volume, String volumeTitle,
 			String author, String publisher, Short publishedYear, String kdc) {

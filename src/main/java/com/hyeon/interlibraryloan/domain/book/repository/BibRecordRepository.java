@@ -18,18 +18,16 @@ public interface BibRecordRepository extends JpaRepository<BibRecord, Long> {
 
 	/**
 	 * 제목이나 저자에 검색어가 들어 있는 서지 한 쪽. 영문은 대소문자를 가리지 않는다.
+	 * <p>
+	 * 제목과 저자를 미리 소문자로 합쳐 둔 search_text 컬럼에서 찾는다.
+	 * 검색어가 세 글자 이상이면 트라이그램 인덱스를 쓰고, 두 글자면 전체를 읽는다.
+	 * 건수는 Spring Data가 같은 조건으로 한 번 더 센다.
 	 *
 	 * @param keyword LIKE의 특수 문자(%, _, \)를 \로 막아 둔 검색어
 	 */
-	@Query(value = """
+	@Query("""
 			select b from BibRecord b
-			where lower(b.title) like lower(concat('%', :keyword, '%')) escape '\\'
-			   or lower(b.author) like lower(concat('%', :keyword, '%')) escape '\\'
-			""",
-			countQuery = """
-			select count(b) from BibRecord b
-			where lower(b.title) like lower(concat('%', :keyword, '%')) escape '\\'
-			   or lower(b.author) like lower(concat('%', :keyword, '%')) escape '\\'
+			where b.searchText like lower(concat('%', :keyword, '%')) escape '\\'
 			""")
 	Page<BibRecord> searchByTitleOrAuthor(String keyword, Pageable pageable);
 }

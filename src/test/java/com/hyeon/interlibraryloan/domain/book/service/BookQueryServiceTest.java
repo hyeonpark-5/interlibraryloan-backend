@@ -192,6 +192,23 @@ class BookQueryServiceTest {
 		}
 
 		@Test
+		@DisplayName("제목 끝과 저자 앞에 걸친 말로는 찾아지지 않는다")
+		void doesNotMatchAcrossTitleAndAuthor() {
+			// 달빛 정원의 고양이 / 한여름: 제목 끝 글자와 저자 첫 글자를 이은 말
+			assertThat(titles("이한")).isEmpty();
+			assertThat(titles("고양이한여름")).isEmpty();
+		}
+
+		@Test
+		@DisplayName("저자가 없는 책도 제목으로 찾는다")
+		void bookWithoutAuthor() {
+			book("9791190000024", "지은이 모를 옛이야기", null);
+			flushAndClear();
+
+			assertThat(titles("옛이야기")).containsExactly("지은이 모를 옛이야기");
+		}
+
+		@Test
 		@DisplayName("영문은 대소문자를 가리지 않고, 앞뒤 공백은 무시한다")
 		void caseInsensitive() {
 			assertThat(titles("spring")).containsExactly("Spring 100% 활용");
