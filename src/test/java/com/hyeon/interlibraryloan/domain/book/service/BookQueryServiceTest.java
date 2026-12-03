@@ -209,6 +209,17 @@ class BookQueryServiceTest {
 		}
 
 		@Test
+		@DisplayName("띄어쓰기가 든 검색어는 이어진 글자 수와 상관없이 같은 결과를 낸다")
+		void keywordWithSpace() {
+			// 이어진 글자가 세 자 미만: 전체를 읽는 쪽
+			assertThat(titles("이 식당")).containsExactly("달팽이 식당");
+			assertThat(titles("의 고")).containsExactly("달빛 정원의 고양이");
+			// 이어진 글자가 세 자 이상: 인덱스를 쓰는 쪽
+			assertThat(titles("달팽이 식")).containsExactly("달팽이 식당");
+			assertThat(titles("달팽이식당")).isEmpty();
+		}
+
+		@Test
 		@DisplayName("영문은 대소문자를 가리지 않고, 앞뒤 공백은 무시한다")
 		void caseInsensitive() {
 			assertThat(titles("spring")).containsExactly("Spring 100% 활용");
