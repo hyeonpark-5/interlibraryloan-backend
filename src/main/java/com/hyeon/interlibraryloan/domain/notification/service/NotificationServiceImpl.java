@@ -4,6 +4,11 @@ import com.hyeon.interlibraryloan.domain.member.entity.Patron;
 import com.hyeon.interlibraryloan.domain.notification.entity.Notification;
 import com.hyeon.interlibraryloan.domain.notification.repository.NotificationRepository;
 import com.hyeon.interlibraryloan.domain.notification.type.NotificationType;
+import com.hyeon.interlibraryloan.global.common.Actor;
+import com.hyeon.interlibraryloan.global.common.ActorType;
+import com.hyeon.interlibraryloan.global.exception.ErrorCode;
+import com.hyeon.interlibraryloan.global.exception.ForbiddenException;
+import com.hyeon.interlibraryloan.global.exception.NotFoundException;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -44,6 +49,31 @@ public class NotificationServiceImpl implements NotificationService {
 		String message = ("신청하신 「%s」 도서는 보내 드릴 수 없는 것으로 확인됐습니다."
 				+ " 신청을 취소하시거나 도서관의 연락을 기다려 주세요.").formatted(shortTitle(bookTitle));
 		save(patron, NotificationType.UNFULFILLABLE, loanRequestId, message);
+	}
+
+	@Override
+	@Transactional
+	public void markRead(Long notificationId, Actor actor) {
+		Objects.requireNonNull(notificationId, "notificationId");
+		Long patronId = patronIdOf(actor);
+		Notification notification = notificationRepository.findByIdAndPatronId(notificationId, patronId)
+				.orElseThrow(() -> new NotFoundException(ErrorCode.NOTIFICATION_NOT_FOUND,
+						"알림이 없습니다: " + notificationId));
+		notification.markRead(clock.instant());
+	}
+
+	@Override
+	@Transactional
+	public void markAllRead(Actor actor) {
+		notificationRepository.markAllRead(patronIdOf(actor), clock.instant());
+	}
+
+	private static Long patronIdOf(Actor actor) {
+		Objects.requireNonNull(actor, "actor");
+		if (actor.type() != ActorType.PATRON) {
+			throw new ForbiddenException("이용자만 알림을 읽음으로 표시할 수 있습니다");
+		}
+		return actor.patronId();
 	}
 
 	private void save(Patron patron, NotificationType type, Long loanRequestId, String message) {

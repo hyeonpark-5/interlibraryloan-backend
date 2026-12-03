@@ -25,6 +25,7 @@ public enum ErrorCode {
 	ITEM_NOT_FOUND(HttpStatus.NOT_FOUND, "자료를 찾을 수 없습니다"),
 	PATRON_NOT_FOUND(HttpStatus.NOT_FOUND, "이용자를 찾을 수 없습니다"),
 	FAMILY_NOT_FOUND(HttpStatus.NOT_FOUND, "가족으로 묶여 있지 않은 이용자입니다"),
+	NOTIFICATION_NOT_FOUND(HttpStatus.NOT_FOUND, "알림을 찾을 수 없습니다"),
 
 	// 상호대차 요청
 	LOAN_REQUEST_BLOCKED(HttpStatus.UNPROCESSABLE_CONTENT, "상호대차를 신청할 수 없습니다"),
