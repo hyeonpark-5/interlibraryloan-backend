@@ -8,6 +8,15 @@ spring:
   kafka:
     # Kafka 주소. 따로 정하지 않으면 compose.yaml로 띄운 한 대에 붙는다
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    admin:
+      # 앱이 뜰 때 토픽을 만든다. Kafka가 꺼져 있으면 이만큼만 기다리고 그냥 뜬다
+      operation-timeout: 5s
+    producer:
+      # 이벤트를 JSON으로 싣는다
+      value-serializer: org.springframework.kafka.support.serializer.JacksonJsonSerializer
+      properties:
+        # Kafka에 닿지 못할 때 내보내기를 포기하기까지 기다리는 시간. 이 시간만큼 본래 요청의 응답이 늦어진다
+        max.block.ms: 3000
 
 # 브라우저에서 API를 부를 수 있는 화면 주소. 화면 개발 서버의 주소를 적는다.
 app:
@@ -15,6 +24,11 @@ app:
     allowed-origins:
       - http://localhost:5173
       - http://localhost:3000
+  loan-request-event:
+    # 요청에 일어난 일을 쌓는 Kafka 토픽
+    topic: loan-request-events
+    # 토픽을 나누는 갈래 수. 같은 요청의 이벤트는 늘 같은 갈래로 간다
+    partitions: 3
   family:
     # 한 가족에 묶을 수 있는 최대 인원. 실수로 너무 많은 사람을 묶는 일을 막는 값이다
     max-members: 10

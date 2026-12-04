@@ -6,6 +6,8 @@ import com.hyeon.interlibraryloan.domain.book.type.ItemEvent;
 import com.hyeon.interlibraryloan.domain.library.service.LibraryCalendarService;
 import com.hyeon.interlibraryloan.domain.loanrequest.entity.LoanRequest;
 import com.hyeon.interlibraryloan.domain.loanrequest.entity.Shipment;
+import com.hyeon.interlibraryloan.domain.loanrequest.event.LoanRequestEvent;
+import com.hyeon.interlibraryloan.domain.loanrequest.event.LoanRequestEventType;
 import com.hyeon.interlibraryloan.domain.loanrequest.repository.LoanRequestRepository;
 import com.hyeon.interlibraryloan.domain.loanrequest.repository.ShipmentRepository;
 import com.hyeon.interlibraryloan.domain.loanrequest.service.command.ShipLoanCommand;
@@ -22,6 +24,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -43,6 +46,7 @@ public class LoanRequestShipmentServiceImpl implements LoanRequestShipmentServic
 	private final LibraryCalendarService libraryCalendarService;
 	private final LoanRequestHistoryRecorder historyRecorder;
 	private final NotificationService notificationService;
+	private final ApplicationEventPublisher eventPublisher;
 	private final Clock clock;
 
 	@Override
@@ -78,6 +82,7 @@ public class LoanRequestShipmentServiceImpl implements LoanRequestShipmentServic
 		historyRecorder.record(loanRequest, from, LoanRequestAction.ARRIVE, actor, null, now);
 		notificationService.notifyArrived(loanRequest.getPatron(), loanRequest.getId(),
 				loanRequest.getBibRecord().getTitle(), loanRequest.getBorrowingLibrary().getName(), pickupDueDate);
+		eventPublisher.publishEvent(LoanRequestEvent.of(LoanRequestEventType.ARRIVED, loanRequest.getId(), now));
 	}
 
 	private LoanRequest lock(Long loanRequestId) {

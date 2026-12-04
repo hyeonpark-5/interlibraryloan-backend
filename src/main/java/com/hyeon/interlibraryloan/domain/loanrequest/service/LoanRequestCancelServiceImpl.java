@@ -5,6 +5,8 @@ import com.hyeon.interlibraryloan.domain.book.repository.ItemRepository;
 import com.hyeon.interlibraryloan.domain.loanrequest.entity.CancelReason;
 import com.hyeon.interlibraryloan.domain.loanrequest.entity.LoanRequest;
 import com.hyeon.interlibraryloan.domain.loanrequest.entity.LoanRequestCancellation;
+import com.hyeon.interlibraryloan.domain.loanrequest.event.LoanRequestEvent;
+import com.hyeon.interlibraryloan.domain.loanrequest.event.LoanRequestEventType;
 import com.hyeon.interlibraryloan.domain.loanrequest.repository.CancelReasonRepository;
 import com.hyeon.interlibraryloan.domain.loanrequest.repository.LoanRequestCancellationRepository;
 import com.hyeon.interlibraryloan.domain.loanrequest.repository.LoanRequestRepository;
@@ -20,8 +22,10 @@ import com.hyeon.interlibraryloan.global.exception.ErrorCode;
 import com.hyeon.interlibraryloan.global.exception.InvalidInputException;
 import com.hyeon.interlibraryloan.global.exception.NotFoundException;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -43,6 +47,7 @@ public class LoanRequestCancelServiceImpl implements LoanRequestCancelService {
 	private final ActorRelationService actorRelationService;
 	private final LoanRequestHistoryRecorder historyRecorder;
 	private final NotificationService notificationService;
+	private final ApplicationEventPublisher eventPublisher;
 	private final Clock clock;
 
 	@Override
@@ -54,13 +59,16 @@ public class LoanRequestCancelServiceImpl implements LoanRequestCancelService {
 		ActorRelation relation = actorRelationService.relationOf(actor, loanRequest);
 		LoanRequestStatus from = loanRequest.getStatus();
 		LoanRequestCancellation cancellation = cancellationOf(loanRequest, command.reason(), command.memo());
+		Instant now = clock.instant();
 
 		loanRequest.markUnfulfillable(command.reason(), relation);
 		cancellationRepository.save(cancellation);
 		historyRecorder.record(loanRequest, from, LoanRequestAction.MARK_UNFULFILLABLE, actor,
-				command.reason().name(), clock.instant());
+				command.reason().name(), now);
 		notificationService.notifyUnfulfillable(loanRequest.getPatron(), loanRequest.getId(),
 				loanRequest.getBibRecord().getTitle());
+		eventPublisher.publishEvent(
+				LoanRequestEvent.of(LoanRequestEventType.MARKED_UNFULFILLABLE, loanRequest.getId(), now));
 	}
 
 	@Override
