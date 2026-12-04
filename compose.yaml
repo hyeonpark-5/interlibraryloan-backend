@@ -1,0 +1,11 @@
+# 개발할 때 쓰는 Kafka 한 대.
+# 띄우기: docker compose up -d
+# 내리기: docker compose down
+# 저장 공간을 따로 붙이지 않았으므로 내리면 쌓인 메시지도 함께 사라진다.
+services:
+  kafka:
+    # 앱이 쓰는 Kafka 클라이언트와 같은 버전
+    image: apache/kafka:4.2.1
+    ports:
+      # 이 컴퓨터 안에서만 붙을 수 있게 한다
+      - "127.0.0.1:9092:9092"

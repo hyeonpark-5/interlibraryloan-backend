@@ -5,6 +5,9 @@ spring:
     hibernate:
       ddl-auto: validate
     open-in-view: false
+  kafka:
+    # Kafka 주소. 따로 정하지 않으면 compose.yaml로 띄운 한 대에 붙는다
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
 
 # 브라우저에서 API를 부를 수 있는 화면 주소. 화면 개발 서버의 주소를 적는다.
 app:
