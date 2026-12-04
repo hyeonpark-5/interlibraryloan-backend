@@ -16,6 +16,7 @@ import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -56,6 +57,10 @@ public class Notification {
 	@Column(name = "message", nullable = false, length = MAX_MESSAGE_LENGTH, updatable = false)
 	private String message;
 
+	/** 이 알림을 만들게 한 이벤트의 식별자. 이벤트 없이 만든 알림이면 null. 같은 이벤트로 같은 사람에게는 한 건만 남는다 */
+	@Column(name = "source_event_id", updatable = false)
+	private UUID sourceEventId;
+
 	/** 읽은 시각. 아직 읽지 않았으면 null */
 	@Column(name = "read_at")
 	private Instant readAt;
@@ -87,6 +92,18 @@ public class Notification {
 			String message, Instant now) {
 		Objects.requireNonNull(loanRequestId, "loanRequestId");
 		return new Notification(patron, type, loanRequestId, message, now);
+	}
+
+	/**
+	 * 요청 이벤트를 받아 만드는 알림.
+	 *
+	 * @param sourceEventId 알림을 만들게 한 이벤트의 식별자
+	 */
+	public static Notification fromLoanRequestEvent(Patron patron, NotificationType type, Long loanRequestId,
+			String message, UUID sourceEventId, Instant now) {
+		Notification notification = aboutLoanRequest(patron, type, loanRequestId, message, now);
+		notification.sourceEventId = Objects.requireNonNull(sourceEventId, "sourceEventId");
+		return notification;
 	}
 
 	public boolean isRead() {

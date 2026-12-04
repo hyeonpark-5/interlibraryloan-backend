@@ -1,9 +1,12 @@
-package com.hyeon.interlibraryloan.domain.loanrequest.service;
+package com.hyeon.interlibraryloan.domain.notification.consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 import com.hyeon.interlibraryloan.TestcontainersConfiguration;
 import com.hyeon.interlibraryloan.domain.book.entity.BibRecord;
@@ -14,6 +17,10 @@ import com.hyeon.interlibraryloan.domain.book.repository.ItemRepository;
 import com.hyeon.interlibraryloan.domain.book.repository.MaterialTypeRepository;
 import com.hyeon.interlibraryloan.domain.library.entity.Library;
 import com.hyeon.interlibraryloan.domain.library.repository.LibraryRepository;
+import com.hyeon.interlibraryloan.domain.loanrequest.service.FixedClockTestConfiguration;
+import com.hyeon.interlibraryloan.domain.loanrequest.service.LoanRequestCancelService;
+import com.hyeon.interlibraryloan.domain.loanrequest.service.LoanRequestService;
+import com.hyeon.interlibraryloan.domain.loanrequest.service.LoanRequestShipmentService;
 import com.hyeon.interlibraryloan.domain.loanrequest.service.command.MarkUnfulfillableCommand;
 import com.hyeon.interlibraryloan.domain.loanrequest.service.command.RequestLoanCommand;
 import com.hyeon.interlibraryloan.domain.loanrequest.service.command.ShipLoanCommand;
@@ -24,9 +31,12 @@ import com.hyeon.interlibraryloan.domain.member.fixture.MemberFixtures;
 import com.hyeon.interlibraryloan.domain.member.repository.AppUserRepository;
 import com.hyeon.interlibraryloan.domain.member.repository.PatronRepository;
 import com.hyeon.interlibraryloan.domain.member.type.UserRole;
-import com.hyeon.interlibraryloan.domain.notification.service.NotificationService;
+import com.hyeon.interlibraryloan.domain.notification.service.LoanRequestNotificationService;
+import com.hyeon.interlibraryloan.global.config.LoanRequestEventProperties;
 import com.hyeon.interlibraryloan.global.common.Actor;
+import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -35,20 +45,22 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 /**
- * 알림을 남기지 못할 때 본래 일이 어떻게 되는지.
+ * 도착 확인과 발송 불가 확인이 Kafka를 거쳐 알림이 되기까지.
  * <p>
- * 지금은 알림을 도착 확인이나 발송 불가 확인과 같은 트랜잭션에서 남긴다. 그래서 알림이 실패하면 본래 일도 되돌려진다.
- * 사서는 책을 받았는데도 도착 확인을 하지 못한다. 이 테스트는 그 약점을 그대로 적어 둔 것이다.
- * 알림을 요청 밖으로 떼어 내면 이 테스트의 기대가 "본래 일은 성공한다"로 바뀌어야 한다.
+ * 알림은 본래 일이 끝난 뒤에 따로 만들어진다. 그래서 알림은 조금 뒤에 나타나고, 알림을 남기지 못해도 본래 일은 그대로 남는다.
+ * 사서는 알림이 고장 나도 도착 확인을 할 수 있다.
  * <p>
- * 되돌려지는 것을 보려면 실제로 커밋과 롤백이 일어나야 해서 테스트에 트랜잭션을 걸지 않고, 끝나면 만든 데이터를 지운다.
+ * 실제로 커밋이 일어나야 이벤트가 나가므로 테스트에 트랜잭션을 걸지 않고, 끝나면 만든 데이터를 지운다.
+ * 다른 테스트에서는 꺼 두는 이벤트 받는 쪽을 여기서는 켠다.
  */
-@SpringBootTest
+@SpringBootTest(properties = "spring.kafka.listener.auto-startup=true")
 @Import({TestcontainersConfiguration.class, FixedClockTestConfiguration.class})
-class LoanRequestNotificationFailureTest {
+class LoanRequestEventConsumerTest {
+
+	static final Duration WAIT = Duration.ofSeconds(20);
 
 	static final String ISBN = "9791190000222";
 	static final String BARCODE = "EMT-NOTIFAIL-1";
@@ -83,8 +95,11 @@ class LoanRequestNotificationFailureTest {
 	@Autowired
 	JdbcTemplate jdbcTemplate;
 
-	@MockitoBean
-	NotificationService notificationService;
+	@Autowired
+	LoanRequestEventProperties properties;
+
+	@MockitoSpyBean
+	LoanRequestNotificationService loanRequestNotificationService;
 
 	Actor borrowingLibrarian;
 	Actor lendingLibrarian;
@@ -138,45 +153,82 @@ class LoanRequestNotificationFailureTest {
 				"select count(*) from loan_request_history where loan_request_id = ?", Integer.class, requestId);
 	}
 
-	@Test
-	@DisplayName("도착 알림을 남기지 못하면 도착 확인도 되돌려진다. 요청은 발송된 상태로 남고 수령 기한도 정해지지 않는다")
-	void arriveRolledBack() {
-		// given: 발송까지 됐고, 알림이 고장 났다
-		shipmentService.ship(new ShipLoanCommand(requestId, null, null), lendingLibrarian);
-		willThrow(new IllegalStateException("알림 고장")).given(notificationService)
-				.notifyArrived(any(), any(), any(), any(), any());
-
-		// when
-		assertThatThrownBy(() -> shipmentService.arrive(requestId, borrowingLibrarian))
-				.isInstanceOf(IllegalStateException.class);
-
-		// then: 도착 확인이 한 일이 하나도 남지 않았다
-		assertThat(status()).isEqualTo("SHIPPED");
-		assertThat(jdbcTemplate.queryForObject("select pickup_due_date from loan_request where id = ?",
-				java.sql.Date.class, requestId)).isNull();
-		assertThat(jdbcTemplate.queryForObject(
-				"select count(*) from shipment where loan_request_id = ? and received_at is not null",
-				Integer.class, requestId)).isZero();
-		assertThat(historyRows()).isEqualTo(2);
+	private List<Map<String, Object>> notifications() {
+		return jdbcTemplate.queryForList(
+				"select type, message, source_event_id from notification where loan_request_id = ?", requestId);
 	}
 
 	@Test
-	@DisplayName("발송 불가 알림을 남기지 못하면 발송 불가 확인도 되돌려진다. 요청은 신청된 상태로 남고 사유도 기록되지 않는다")
-	void markUnfulfillableRolledBack() {
-		// given: 알림이 고장 났다
-		willThrow(new IllegalStateException("알림 고장")).given(notificationService)
-				.notifyUnfulfillable(any(), any(), any());
+	@DisplayName("도착 확인을 하면 조금 뒤에 신청자의 알림함에 도착 알림이 한 건 생긴다")
+	void arrivedNotification() {
+		// given
+		shipmentService.ship(new ShipLoanCommand(requestId, null, null), lendingLibrarian);
 
 		// when
-		assertThatThrownBy(() -> cancelService.markUnfulfillable(
-				new MarkUnfulfillableCommand(requestId, CancelReasonCode.NOT_ON_SHELF, null), lendingLibrarian))
-				.isInstanceOf(IllegalStateException.class);
+		shipmentService.arrive(requestId, borrowingLibrarian);
 
 		// then
-		assertThat(status()).isEqualTo("REQUESTED");
+		await().atMost(WAIT).untilAsserted(() -> assertThat(notifications()).singleElement().satisfies(row -> {
+			assertThat(row.get("type")).isEqualTo("ARRIVED");
+			assertThat((String) row.get("message")).contains("강남도서관에 도착했습니다", "까지 찾아가 주세요");
+			assertThat(row.get("source_event_id")).isNotNull();
+		}));
+	}
+
+	@Test
+	@DisplayName("발송 불가 확인을 하면 조금 뒤에 신청자의 알림함에 발송 불가 알림이 한 건 생긴다")
+	void unfulfillableNotification() {
+		// when
+		cancelService.markUnfulfillable(
+				new MarkUnfulfillableCommand(requestId, CancelReasonCode.NOT_ON_SHELF, null), lendingLibrarian);
+
+		// then
+		await().atMost(WAIT).untilAsserted(() -> assertThat(notifications()).singleElement().satisfies(row -> {
+			assertThat(row.get("type")).isEqualTo("UNFULFILLABLE");
+			assertThat(row.get("source_event_id")).isNotNull();
+		}));
+	}
+
+	@Test
+	@DisplayName("알림을 남기지 못해도 도착 확인은 그대로 남는다. 알림은 정해 둔 횟수만큼 다시 해 보고 그만둔다")
+	void arriveSurvivesNotificationFailure() {
+		// given: 발송까지 됐고, 알림이 고장 났다
+		shipmentService.ship(new ShipLoanCommand(requestId, null, null), lendingLibrarian);
+		willThrow(new IllegalStateException("알림 고장")).given(loanRequestNotificationService).notifyOf(any());
+
+		// when: 예외 없이 끝난다
+		shipmentService.arrive(requestId, borrowingLibrarian);
+
+		// then: 도착 확인이 한 일은 모두 남았다
+		assertThat(status()).isEqualTo("ARRIVED");
+		assertThat(jdbcTemplate.queryForObject("select pickup_due_date from loan_request where id = ?",
+				java.sql.Date.class, requestId)).isNotNull();
+		assertThat(historyRows()).isEqualTo(3);
+
+		// then: 알림은 정해 둔 횟수만큼 해 보았고, 끝내 남지 않았다
+		verify(loanRequestNotificationService, timeout(WAIT.toMillis()).times(properties.maxAttempts()))
+				.notifyOf(any());
+		assertThat(notifications()).isEmpty();
+	}
+
+	@Test
+	@DisplayName("알림을 남기지 못해도 발송 불가 확인은 그대로 남는다")
+	void markUnfulfillableSurvivesNotificationFailure() {
+		// given: 알림이 고장 났다
+		willThrow(new IllegalStateException("알림 고장")).given(loanRequestNotificationService).notifyOf(any());
+
+		// when: 예외 없이 끝난다
+		cancelService.markUnfulfillable(
+				new MarkUnfulfillableCommand(requestId, CancelReasonCode.NOT_ON_SHELF, null), lendingLibrarian);
+
+		// then
+		assertThat(status()).isEqualTo("UNFULFILLABLE");
 		assertThat(jdbcTemplate.queryForObject(
 				"select count(*) from loan_request_cancellation where loan_request_id = ?",
-				Integer.class, requestId)).isZero();
-		assertThat(historyRows()).isEqualTo(1);
+				Integer.class, requestId)).isEqualTo(1);
+		assertThat(historyRows()).isEqualTo(2);
+		verify(loanRequestNotificationService, timeout(WAIT.toMillis()).times(properties.maxAttempts()))
+				.notifyOf(any());
+		assertThat(notifications()).isEmpty();
 	}
 }

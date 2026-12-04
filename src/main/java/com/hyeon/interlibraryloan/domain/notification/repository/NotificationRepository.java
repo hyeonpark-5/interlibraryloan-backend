@@ -3,6 +3,7 @@ package com.hyeon.interlibraryloan.domain.notification.repository;
 import com.hyeon.interlibraryloan.domain.notification.entity.Notification;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -10,6 +11,9 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 public interface NotificationRepository extends JpaRepository<Notification, Long> {
+
+	/** 그 이벤트로 그 이용자에게 만든 알림이 이미 있는가 */
+	boolean existsBySourceEventIdAndPatronId(UUID sourceEventId, Long patronId);
 
 	/** 이용자의 알림함 한 쪽. 새로 온 것이 먼저다 */
 	Page<Notification> findByPatronIdOrderByCreatedAtDescIdDesc(Long patronId, Pageable pageable);

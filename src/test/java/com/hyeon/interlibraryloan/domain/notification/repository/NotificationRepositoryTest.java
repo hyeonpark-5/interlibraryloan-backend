@@ -21,6 +21,7 @@ import com.hyeon.interlibraryloan.domain.notification.entity.Notification;
 import com.hyeon.interlibraryloan.domain.notification.type.NotificationType;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -168,6 +169,27 @@ class NotificationRepositoryTest {
 				"insert into notification (id, patron_id, loan_request_id, type, message, created_at)"
 						+ " values (nextval('notification_seq'), ?, ?, 'FAMILY_INVITE', '초대', now())",
 				patron.getId(), loanRequest.getId()))
+				.isInstanceOf(DataIntegrityViolationException.class);
+	}
+
+	@Test
+	@DisplayName("같은 이벤트로 같은 사람에게 만든 알림은 한 건만 저장된다. 받는 사람이 다르거나 이벤트 없이 만든 알림은 여러 건이어도 된다")
+	void oneNotificationPerEvent() {
+		// given: 이벤트 없이 만든 알림 둘과 이벤트로 만든 알림 하나
+		saved(patron, NotificationType.ARRIVED, "하나", NOW);
+		saved(patron, NotificationType.ARRIVED, "둘", NOW);
+		UUID eventId = UUID.randomUUID();
+		notificationRepository.saveAndFlush(Notification.fromLoanRequestEvent(
+				patron, NotificationType.ARRIVED, loanRequest.getId(), "셋", eventId, NOW));
+
+		// then: 같은 이벤트라도 받는 사람이 다르면 따로 남는다
+		notificationRepository.saveAndFlush(Notification.fromLoanRequestEvent(
+				another, NotificationType.ARRIVED, loanRequest.getId(), "셋", eventId, NOW));
+		assertThat(notificationRepository.existsBySourceEventIdAndPatronId(eventId, patron.getId())).isTrue();
+		assertThat(notificationRepository.existsBySourceEventIdAndPatronId(UUID.randomUUID(), patron.getId()))
+				.isFalse();
+		assertThatThrownBy(() -> notificationRepository.saveAndFlush(Notification.fromLoanRequestEvent(
+				patron, NotificationType.ARRIVED, loanRequest.getId(), "넷", eventId, NOW)))
 				.isInstanceOf(DataIntegrityViolationException.class);
 	}
 

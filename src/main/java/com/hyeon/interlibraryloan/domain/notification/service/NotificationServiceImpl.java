@@ -13,6 +13,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.Objects;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,20 +36,20 @@ public class NotificationServiceImpl implements NotificationService {
 	@Override
 	@Transactional
 	public void notifyArrived(Patron patron, Long loanRequestId, String bookTitle, String pickupLibraryName,
-			LocalDate pickupDueDate) {
+			LocalDate pickupDueDate, UUID sourceEventId) {
 		Objects.requireNonNull(pickupLibraryName, "pickupLibraryName");
 		Objects.requireNonNull(pickupDueDate, "pickupDueDate");
 		String message = "신청하신 「%s」 도서가 %s에 도착했습니다. %s까지 찾아가 주세요."
 				.formatted(shortTitle(bookTitle), pickupLibraryName, pickupDueDate.format(DATE));
-		save(patron, NotificationType.ARRIVED, loanRequestId, message);
+		save(patron, NotificationType.ARRIVED, loanRequestId, message, sourceEventId);
 	}
 
 	@Override
 	@Transactional
-	public void notifyUnfulfillable(Patron patron, Long loanRequestId, String bookTitle) {
+	public void notifyUnfulfillable(Patron patron, Long loanRequestId, String bookTitle, UUID sourceEventId) {
 		String message = ("신청하신 「%s」 도서는 보내 드릴 수 없는 것으로 확인됐습니다."
 				+ " 신청을 취소하시거나 도서관의 연락을 기다려 주세요.").formatted(shortTitle(bookTitle));
-		save(patron, NotificationType.UNFULFILLABLE, loanRequestId, message);
+		save(patron, NotificationType.UNFULFILLABLE, loanRequestId, message, sourceEventId);
 	}
 
 	@Override
@@ -76,9 +77,15 @@ public class NotificationServiceImpl implements NotificationService {
 		return actor.patronId();
 	}
 
-	private void save(Patron patron, NotificationType type, Long loanRequestId, String message) {
-		notificationRepository.save(
-				Notification.aboutLoanRequest(patron, type, loanRequestId, message, clock.instant()));
+	/** 그 이벤트로 그 이용자에게 만든 알림이 이미 있으면 다시 만들지 않는다. 같은 이벤트가 두 번 전해질 수 있기 때문이다 */
+	private void save(Patron patron, NotificationType type, Long loanRequestId, String message,
+			UUID sourceEventId) {
+		Objects.requireNonNull(sourceEventId, "sourceEventId");
+		if (notificationRepository.existsBySourceEventIdAndPatronId(sourceEventId, patron.getId())) {
+			return;
+		}
+		notificationRepository.save(Notification.fromLoanRequestEvent(
+				patron, type, loanRequestId, message, sourceEventId, clock.instant()));
 	}
 
 	private static String shortTitle(String bookTitle) {

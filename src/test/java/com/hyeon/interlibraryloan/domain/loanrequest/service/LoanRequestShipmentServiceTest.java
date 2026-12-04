@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.hyeon.interlibraryloan.domain.book.type.ItemStatus;
 import com.hyeon.interlibraryloan.domain.library.entity.PublicHoliday;
 import com.hyeon.interlibraryloan.domain.library.repository.PublicHolidayRepository;
+import com.hyeon.interlibraryloan.domain.loanrequest.event.LoanRequestEventType;
 import com.hyeon.interlibraryloan.domain.loanrequest.entity.LoanRequest;
 import com.hyeon.interlibraryloan.domain.loanrequest.entity.LoanRequestHistory;
 import com.hyeon.interlibraryloan.domain.loanrequest.entity.Shipment;
@@ -19,7 +20,6 @@ import com.hyeon.interlibraryloan.domain.loanrequest.type.CancelReasonCode;
 import com.hyeon.interlibraryloan.domain.loanrequest.type.LoanRequestAction;
 import com.hyeon.interlibraryloan.domain.loanrequest.type.LoanRequestStatus;
 import com.hyeon.interlibraryloan.domain.loanrequest.type.ShipmentDirection;
-import com.hyeon.interlibraryloan.domain.notification.type.NotificationType;
 import com.hyeon.interlibraryloan.global.common.ActorType;
 import com.hyeon.interlibraryloan.global.exception.NotFoundException;
 import java.time.LocalDate;
@@ -199,21 +199,19 @@ class LoanRequestShipmentServiceTest extends LoanRequestFlowTestSupport {
 				assertThat(row.getActorUser().getId()).isEqualTo(borrowingLibrarian.userId());
 			});
 
-			// then: 신청자에게 도착 알림이 한 건 남는다. 찾아갈 곳은 요청관이고 기한은 수령 기한이다
-			assertThat(notifications()).singleElement().satisfies(notification -> {
-				assertThat(notification.getPatron().getId()).isEqualTo(patron.getId());
-				assertThat(notification.getType()).isEqualTo(NotificationType.ARRIVED);
-				assertThat(notification.getMessage()).contains(item.getBibRecord().getTitle(), gangnam.getName(),
-						"6월 9일까지");
+			// then: 도착했다는 이벤트를 한 번 알린다
+			assertThat(loanRequestEvents()).singleElement().satisfies(event -> {
+				assertThat(event.type()).isEqualTo(LoanRequestEventType.ARRIVED);
+				assertThat(event.occurredAt()).isEqualTo(NOW);
 			});
 		}
 
 		@Test
-		@DisplayName("도착 확인이 거부되면 알림도 남지 않는다")
-		void noNotificationWhenRejected() {
+		@DisplayName("도착 확인이 거부되면 이벤트도 알리지 않는다")
+		void noEventWhenRejected() {
 			assertRejected(() -> service.arrive(requestId, lendingLibrarian), Rejection.NOT_PERMITTED);
 
-			assertThat(notifications()).isEmpty();
+			assertThat(loanRequestEvents()).isEmpty();
 		}
 
 		@Test

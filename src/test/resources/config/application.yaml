@@ -1,0 +1,8 @@
+# 테스트에서만 덧붙는 설정. src/main/resources/application.yaml 위에 겹쳐진다.
+spring:
+  kafka:
+    listener:
+      # 테스트에서는 이벤트를 받는 쪽을 꺼 둔다.
+      # 켜 두면 테스트가 끝나 데이터를 지우는 사이에 뒤늦게 받은 이벤트가 알림을 만들어 테스트끼리 흔들린다.
+      # 받는 쪽을 보는 테스트만 따로 켠다.
+      auto-startup: false

@@ -18,6 +18,7 @@ import com.hyeon.interlibraryloan.domain.loanrequest.entity.LoanRequestHistory;
 import com.hyeon.interlibraryloan.domain.loanrequest.exception.LoanRequestTransitionException;
 import com.hyeon.interlibraryloan.domain.loanrequest.exception.LoanRequestTransitionException.Rejection;
 import com.hyeon.interlibraryloan.domain.loanrequest.repository.LoanRequestHistoryRepository;
+import com.hyeon.interlibraryloan.domain.loanrequest.event.LoanRequestEvent;
 import com.hyeon.interlibraryloan.domain.loanrequest.repository.LoanRequestRepository;
 import com.hyeon.interlibraryloan.domain.loanrequest.service.command.RequestLoanCommand;
 import com.hyeon.interlibraryloan.domain.member.entity.AppUser;
@@ -26,8 +27,6 @@ import com.hyeon.interlibraryloan.domain.member.fixture.MemberFixtures;
 import com.hyeon.interlibraryloan.domain.member.repository.AppUserRepository;
 import com.hyeon.interlibraryloan.domain.member.repository.PatronRepository;
 import com.hyeon.interlibraryloan.domain.member.type.UserRole;
-import com.hyeon.interlibraryloan.domain.notification.entity.Notification;
-import com.hyeon.interlibraryloan.domain.notification.repository.NotificationRepository;
 import com.hyeon.interlibraryloan.global.common.Actor;
 import jakarta.persistence.EntityManager;
 import java.util.List;
@@ -37,6 +36,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -47,6 +48,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @SpringBootTest
 @Transactional
+@RecordApplicationEvents
 @Import({TestcontainersConfiguration.class, FixedClockTestConfiguration.class})
 abstract class LoanRequestFlowTestSupport {
 
@@ -75,7 +77,7 @@ abstract class LoanRequestFlowTestSupport {
 	protected LoanRequestRepository loanRequestRepository;
 
 	@Autowired
-	protected NotificationRepository notificationRepository;
+	protected ApplicationEvents applicationEvents;
 
 	@Autowired
 	protected LoanRequestHistoryRepository historyRepository;
@@ -145,11 +147,10 @@ abstract class LoanRequestFlowTestSupport {
 		return historyRepository.findByLoanRequestIdOrderByOccurredAtAscIdAsc(requestId);
 	}
 
-	/** 이 요청에 대해 남은 알림. 만든 순서대로 */
-	protected List<Notification> notifications() {
-		return notificationRepository.findAll().stream()
-				.filter(notification -> requestId.equals(notification.getLoanRequestId()))
-				.sorted(java.util.Comparator.comparing(Notification::getId))
+	/** 이 테스트에서 이 요청에 대해 알린 이벤트. 알린 순서대로 */
+	protected List<LoanRequestEvent> loanRequestEvents() {
+		return applicationEvents.stream(LoanRequestEvent.class)
+				.filter(event -> requestId.equals(event.loanRequestId()))
 				.toList();
 	}
 

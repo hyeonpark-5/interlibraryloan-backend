@@ -15,6 +15,8 @@ import com.hyeon.interlibraryloan.domain.book.repository.MaterialTypeRepository;
 import com.hyeon.interlibraryloan.domain.book.type.ItemStatus;
 import com.hyeon.interlibraryloan.domain.library.entity.Library;
 import com.hyeon.interlibraryloan.domain.library.repository.LibraryRepository;
+import com.hyeon.interlibraryloan.domain.loanrequest.event.LoanRequestEvent;
+import com.hyeon.interlibraryloan.domain.loanrequest.event.LoanRequestEventType;
 import com.hyeon.interlibraryloan.domain.loanrequest.entity.LoanRequest;
 import com.hyeon.interlibraryloan.domain.loanrequest.entity.LoanRequestCancellation;
 import com.hyeon.interlibraryloan.domain.loanrequest.entity.LoanRequestHistory;
@@ -36,8 +38,6 @@ import com.hyeon.interlibraryloan.domain.member.fixture.MemberFixtures;
 import com.hyeon.interlibraryloan.domain.member.repository.AppUserRepository;
 import com.hyeon.interlibraryloan.domain.member.repository.PatronRepository;
 import com.hyeon.interlibraryloan.domain.member.type.UserRole;
-import com.hyeon.interlibraryloan.domain.notification.repository.NotificationRepository;
-import com.hyeon.interlibraryloan.domain.notification.type.NotificationType;
 import com.hyeon.interlibraryloan.global.common.Actor;
 import com.hyeon.interlibraryloan.global.common.ActorType;
 import com.hyeon.interlibraryloan.global.exception.InvalidInputException;
@@ -54,6 +54,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -62,6 +64,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @SpringBootTest
 @Transactional
+@RecordApplicationEvents
 @Import({TestcontainersConfiguration.class, FixedClockTestConfiguration.class})
 class LoanRequestCancelServiceTest {
 
@@ -99,7 +102,7 @@ class LoanRequestCancelServiceTest {
 	LoanRequestHistoryRepository historyRepository;
 
 	@Autowired
-	NotificationRepository notificationRepository;
+	ApplicationEvents applicationEvents;
 
 	@Autowired
 	EntityManager entityManager;
@@ -340,12 +343,10 @@ class LoanRequestCancelServiceTest {
 				assertThat(row.getNote()).isEqualTo("NOT_ON_SHELF");
 			});
 
-			// then: 신청자에게 발송 불가 알림이 한 건 남는다
-			assertThat(notificationRepository.findAll()).singleElement().satisfies(notification -> {
-				assertThat(notification.getPatron().getId()).isEqualTo(requester.patronId());
-				assertThat(notification.getLoanRequestId()).isEqualTo(requestId);
-				assertThat(notification.getType()).isEqualTo(NotificationType.UNFULFILLABLE);
-				assertThat(notification.getMessage()).contains(item.getBibRecord().getTitle());
+			// then: 발송 불가로 확인됐다는 이벤트를 한 번 알린다
+			assertThat(applicationEvents.stream(LoanRequestEvent.class)).singleElement().satisfies(event -> {
+				assertThat(event.type()).isEqualTo(LoanRequestEventType.MARKED_UNFULFILLABLE);
+				assertThat(event.loanRequestId()).isEqualTo(requestId);
 			});
 		}
 

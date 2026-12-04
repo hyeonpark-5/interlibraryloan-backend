@@ -31,6 +31,7 @@ import com.hyeon.interlibraryloan.global.exception.NotFoundException;
 import jakarta.persistence.EntityManager;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -108,11 +109,13 @@ class NotificationServiceTest {
 	@DisplayName("도착 알림은 신청자의 알림함에 읽지 않은 상태로 남고, 문장에 책 제목과 도서관과 수령 기한이 들어간다")
 	void arrived() {
 		// when
+		UUID eventId = UUID.randomUUID();
 		service.notifyArrived(patron, loanRequest.getId(), "달빛 정원의 고양이", "강남도서관",
-				LocalDate.of(2098, 6, 9));
+				LocalDate.of(2098, 6, 9), eventId);
 
 		// then
 		assertThat(saved()).singleElement().satisfies(notification -> {
+			assertThat(notification.getSourceEventId()).isEqualTo(eventId);
 			assertThat(notification.getPatron().getId()).isEqualTo(patron.getId());
 			assertThat(notification.getType()).isEqualTo(NotificationType.ARRIVED);
 			assertThat(notification.getLoanRequestId()).isEqualTo(loanRequest.getId());
@@ -127,7 +130,7 @@ class NotificationServiceTest {
 	@DisplayName("발송 불가 알림은 신청자의 알림함에 남고, 문장에 책 제목이 들어간다")
 	void unfulfillable() {
 		// when
-		service.notifyUnfulfillable(patron, loanRequest.getId(), "달빛 정원의 고양이");
+		service.notifyUnfulfillable(patron, loanRequest.getId(), "달빛 정원의 고양이", UUID.randomUUID());
 
 		// then
 		assertThat(saved()).singleElement().satisfies(notification -> {
@@ -142,13 +145,28 @@ class NotificationServiceTest {
 	@DisplayName("책 제목이 아주 길면 100자에서 자르고 말줄임표를 붙여, 문장이 길이 제한을 넘지 않게 한다")
 	void longTitle() {
 		// when
-		service.notifyArrived(patron, loanRequest.getId(), "가".repeat(600), "강남도서관", LocalDate.of(2098, 6, 9));
+		service.notifyArrived(patron, loanRequest.getId(), "가".repeat(600), "강남도서관", LocalDate.of(2098, 6, 9),
+				UUID.randomUUID());
 
 		// then
 		assertThat(saved()).singleElement().satisfies(notification -> {
 			assertThat(notification.getMessage()).startsWith("신청하신 「" + "가".repeat(100) + "…」 도서가");
 			assertThat(notification.getMessage().length()).isLessThanOrEqualTo(Notification.MAX_MESSAGE_LENGTH);
 		});
+	}
+
+	@Test
+	@DisplayName("같은 이벤트로 두 번 불러도 알림은 한 건만 남는다")
+	void sameEventTwice() {
+		// given
+		UUID eventId = UUID.randomUUID();
+		service.notifyUnfulfillable(patron, loanRequest.getId(), "달빛 정원의 고양이", eventId);
+
+		// when
+		service.notifyUnfulfillable(patron, loanRequest.getId(), "달빛 정원의 고양이", eventId);
+
+		// then
+		assertThat(saved()).hasSize(1);
 	}
 
 	private Notification stored(Patron receiver, String message) {

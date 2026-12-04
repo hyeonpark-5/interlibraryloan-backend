@@ -17,6 +17,15 @@ spring:
       properties:
         # Kafka에 닿지 못할 때 내보내기를 포기하기까지 기다리는 시간. 이 시간만큼 본래 요청의 응답이 늦어진다
         max.block.ms: 3000
+    consumer:
+      # 받는 쪽이 처음 붙을 때 토픽의 맨 앞부터 읽는다. 붙기 전에 쌓인 이벤트를 놓치지 않기 위해서다
+      auto-offset-reset: earliest
+      # 읽을 수 없는 메시지가 와도 받는 쪽이 멈추지 않도록 한 겹 감싼다. 실제로 JSON을 푸는 것은 아래의 delegate다
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      properties:
+        spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JacksonJsonDeserializer
+        # 이 꾸러미의 클래스로만 푼다
+        spring.json.trusted.packages: com.hyeon.interlibraryloan.domain.loanrequest.event
 
 # 브라우저에서 API를 부를 수 있는 화면 주소. 화면 개발 서버의 주소를 적는다.
 app:
@@ -29,6 +38,10 @@ app:
     topic: loan-request-events
     # 토픽을 나누는 갈래 수. 같은 요청의 이벤트는 늘 같은 갈래로 간다
     partitions: 3
+    # 받은 이벤트 하나를 처리해 보는 횟수. 처음 한 번을 포함한다. 다 실패하면 기록을 남기고 다음 이벤트로 넘어간다
+    max-attempts: 3
+    # 실패한 뒤 다시 해 보기까지 두는 사이
+    retry-interval: 1s
   family:
     # 한 가족에 묶을 수 있는 최대 인원. 실수로 너무 많은 사람을 묶는 일을 막는 값이다
     max-members: 10
