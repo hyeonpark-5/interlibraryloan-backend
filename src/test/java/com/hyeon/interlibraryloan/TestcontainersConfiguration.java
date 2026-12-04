@@ -8,7 +8,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
  * 테스트용 PostgreSQL과 Kafka 컨테이너.
- * PostgreSQL은 로컬 Homebrew PostgreSQL과 같은 메이저 버전(15)을, Kafka는 compose.yaml과 같은 버전을 쓴다.
+ * PostgreSQL은 개발할 때 쓰는 것과 같은 메이저 버전(15)을, Kafka는 compose.yaml과 같은 버전을 쓴다.
  * {@link ServiceConnection}이 컨테이너 접속 정보를 DataSource와 Kafka 설정에 자동으로 연결한다.
  */
 @TestConfiguration(proxyBeanMethods = false)
