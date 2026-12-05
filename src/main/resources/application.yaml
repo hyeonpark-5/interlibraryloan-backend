@@ -93,3 +93,10 @@ seed:
   reference-date: 2026-11-25
   patrons-per-library: 30
   librarians-per-library: 2
+
+# 앱의 상태와 지표를 밖에서 읽는 주소(/actuator). 상태 확인과 지표 조회만 연다
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, metrics
