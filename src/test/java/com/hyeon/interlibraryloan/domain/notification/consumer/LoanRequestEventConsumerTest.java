@@ -153,6 +153,12 @@ class LoanRequestEventConsumerTest {
 				"select count(*) from loan_request_history where loan_request_id = ?", Integer.class, requestId);
 	}
 
+	/** 알림을 한 번에 남기는 것도 하나씩 남기는 것도 실패하게 한다 */
+	private void notificationBroken() {
+		willThrow(new IllegalStateException("알림 고장")).given(loanRequestNotificationService).notifyAll(any());
+		willThrow(new IllegalStateException("알림 고장")).given(loanRequestNotificationService).notifyOf(any());
+	}
+
 	private List<Map<String, Object>> notifications() {
 		return jdbcTemplate.queryForList(
 				"select type, message, source_event_id from notification where loan_request_id = ?", requestId);
@@ -194,7 +200,7 @@ class LoanRequestEventConsumerTest {
 	void arriveSurvivesNotificationFailure() {
 		// given: 발송까지 됐고, 알림이 고장 났다
 		shipmentService.ship(new ShipLoanCommand(requestId, null, null), lendingLibrarian);
-		willThrow(new IllegalStateException("알림 고장")).given(loanRequestNotificationService).notifyOf(any());
+		notificationBroken();
 
 		// when: 예외 없이 끝난다
 		shipmentService.arrive(requestId, borrowingLibrarian);
@@ -215,7 +221,7 @@ class LoanRequestEventConsumerTest {
 	@DisplayName("알림을 남기지 못해도 발송 불가 확인은 그대로 남는다")
 	void markUnfulfillableSurvivesNotificationFailure() {
 		// given: 알림이 고장 났다
-		willThrow(new IllegalStateException("알림 고장")).given(loanRequestNotificationService).notifyOf(any());
+		notificationBroken();
 
 		// when: 예외 없이 끝난다
 		cancelService.markUnfulfillable(

@@ -3,6 +3,7 @@ package com.hyeon.interlibraryloan.domain.notification.service;
 import com.hyeon.interlibraryloan.domain.loanrequest.entity.LoanRequest;
 import com.hyeon.interlibraryloan.domain.loanrequest.event.LoanRequestEvent;
 import com.hyeon.interlibraryloan.domain.loanrequest.repository.LoanRequestRepository;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +25,17 @@ public class LoanRequestNotificationServiceImpl implements LoanRequestNotificati
 	@Override
 	@Transactional
 	public void notifyOf(LoanRequestEvent event) {
+		notifyRequester(event);
+	}
+
+	@Override
+	@Transactional
+	public void notifyAll(List<LoanRequestEvent> events) {
+		Objects.requireNonNull(events, "events");
+		events.forEach(this::notifyRequester);
+	}
+
+	private void notifyRequester(LoanRequestEvent event) {
 		Objects.requireNonNull(event, "event");
 		Optional<LoanRequest> found = loanRequestRepository.findWithPartiesById(event.loanRequestId());
 		if (found.isEmpty()) {

@@ -130,6 +130,21 @@ class LoanRequestNotificationServiceTest {
 	}
 
 	@Test
+	@DisplayName("이벤트 여러 개를 한 번에 넘기면 알림이 하나씩 남는다. 같은 이벤트가 섞여 있어도 한 건이고, 요청이 없는 이벤트는 넘어간다")
+	void manyAtOnce() {
+		// given
+		LoanRequestEvent first = unfulfillableEventOf(loanRequest.getId());
+		LoanRequestEvent second = unfulfillableEventOf(loanRequest.getId());
+
+		// when
+		service.notifyAll(List.of(first, second, first, unfulfillableEventOf(Long.MAX_VALUE)));
+
+		// then
+		assertThat(saved()).extracting(Notification::getSourceEventId)
+				.containsExactlyInAnyOrder(first.eventId(), second.eventId());
+	}
+
+	@Test
 	@DisplayName("이벤트가 가리키는 요청이 없으면 아무것도 남기지 않고 넘어간다")
 	void unknownRequest() {
 		// when
