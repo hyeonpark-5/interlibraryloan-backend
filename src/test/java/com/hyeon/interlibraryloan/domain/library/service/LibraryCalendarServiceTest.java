@@ -4,9 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.hyeon.interlibraryloan.TestcontainersConfiguration;
-import com.hyeon.interlibraryloan.domain.library.entity.PublicHoliday;
 import com.hyeon.interlibraryloan.domain.library.repository.LibraryRepository;
-import com.hyeon.interlibraryloan.domain.library.repository.PublicHolidayRepository;
 import java.time.LocalDate;
 import java.util.NoSuchElementException;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,9 +35,6 @@ class LibraryCalendarServiceTest {
 	LibraryRepository libraryRepository;
 
 	@Autowired
-	PublicHolidayRepository publicHolidayRepository;
-
-	@Autowired
 	JdbcTemplate jdbcTemplate;
 
 	Long gangnamId;
@@ -67,10 +62,7 @@ class LibraryCalendarServiceTest {
 	@Test
 	@DisplayName("BR-10 수령 기한은 공휴일도 뺀다")
 	void pickupDueDateSkipsHoliday() {
-		// given
-		publicHolidayRepository.saveAndFlush(PublicHoliday.of(date("2026-12-25"), "성탄절"));
-
-		// when, then: 12월 20일 도착, 25일을 건너뛰어 28일
+		// 성탄절(12월 25일)은 기준 데이터에 있다. 12월 20일 도착, 25일을 건너뛰어 28일
 		assertThat(service.pickupDueDate(gangnamId, date("2026-12-20"))).isEqualTo(date("2026-12-28"));
 	}
 
@@ -102,10 +94,7 @@ class LibraryCalendarServiceTest {
 	@Test
 	@DisplayName("BR-11 반납예정일이 공휴일이면 다음 개관일로 민다")
 	void loanDueDateRollsOverHoliday() {
-		// given
-		publicHolidayRepository.saveAndFlush(PublicHoliday.of(date("2026-12-25"), "성탄절"));
-
-		// when, then: 12월 10일 + 15일 = 25일 공휴일
+		// 성탄절(12월 25일)은 기준 데이터에 있다. 12월 10일 + 15일 = 25일 공휴일
 		assertThat(service.loanDueDate(gangnamId, date("2026-12-10"))).isEqualTo(date("2026-12-26"));
 	}
 

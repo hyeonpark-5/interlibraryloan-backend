@@ -93,9 +93,30 @@ class ReferenceDataMigrationTest {
 	}
 
 	@Test
-	@DisplayName("공휴일은 기준 데이터로 넣지 않는다")
-	void noSeededHolidays() {
-		assertThat(count("public_holiday")).isZero();
+	@DisplayName("2026년 공휴일 22일과 2027년 공휴일 24일이 들어 있다")
+	void seededHolidays() {
+		assertThat(holidaysIn(2026)).isEqualTo(22);
+		assertThat(holidaysIn(2027)).isEqualTo(24);
+		assertThat(count("public_holiday")).isEqualTo(46);
+	}
+
+	@Test
+	@DisplayName("일요일과 겹친 공휴일은 본 날짜와 대체공휴일이 모두 들어 있다")
+	void substituteHolidays() {
+		assertThat(holidayNameOn("2026-03-01")).isEqualTo("삼일절");
+		assertThat(holidayNameOn("2026-03-02")).isEqualTo("대체공휴일(삼일절)");
+		assertThat(holidayNameOn("2027-02-09")).isEqualTo("대체공휴일(설날)");
+		assertThat(holidayNameOn("2026-12-25")).isEqualTo("성탄절");
+	}
+
+	private Integer holidaysIn(int year) {
+		return jdbcTemplate.queryForObject(
+				"select count(*) from public_holiday where extract(year from holiday_date) = ?", Integer.class, year);
+	}
+
+	private String holidayNameOn(String date) {
+		return jdbcTemplate.queryForObject("select name from public_holiday where holiday_date = ?::date",
+				String.class, date);
 	}
 
 	private String regularClosureOf(String libraryCode) {
