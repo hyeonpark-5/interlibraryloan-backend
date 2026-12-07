@@ -66,8 +66,22 @@ public record StaffLoanRequestDetail(Long loanRequestId, String requestNo, LoanR
 	public record LibraryInfo(Long libraryId, String code, String name) {
 	}
 
-	/** @param returnedLibraryName 반납받은 도서관. 아직 반납하지 않았으면 null */
-	public record LoanInfo(Instant checkedOutAt, LocalDate dueDate, Instant returnedAt, String returnedLibraryName) {
+	/**
+	 * @param receivedBy          책을 실제로 받아간 사람
+	 * @param returnedLibraryName 반납받은 도서관. 아직 반납하지 않았으면 null
+	 */
+	public record LoanInfo(ReceiverInfo receivedBy, Instant checkedOutAt, LocalDate dueDate, Instant returnedAt,
+			String returnedLibraryName) {
+	}
+
+	/**
+	 * 책을 실제로 받아간 사람 (BR-16). 신청자 본인이거나 가족이다.
+	 *
+	 * @param name      요청관 사서가 아니면 가운데를 가린 이름
+	 * @param requester 신청자 본인이 받았는가. false면 가족이 대신 받았다
+	 * @param masked    이름을 가렸는가
+	 */
+	public record ReceiverInfo(String name, boolean requester, boolean masked) {
 	}
 
 	/** @param receivedAt 받은 시각. 아직 가는 중이면 null */

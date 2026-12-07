@@ -24,7 +24,12 @@ public interface LoanRepository extends JpaRepository<Loan, Long> {
 			""")
 	boolean existsOverdueAtLendingLibrary(Long patronId, Long lendingLibraryId, LocalDate today);
 
-	/** 조회용. 대출 기록을 반납받은 도서관과 함께 읽는다. 아직 반납하지 않았으면 도서관은 없다 */
-	@Query("select l from Loan l left join fetch l.returnedLibrary where l.loanRequestId = :loanRequestId")
-	Optional<Loan> findWithReturnedLibraryById(Long loanRequestId);
+	/** 조회용. 대출 기록을 받아간 사람, 반납받은 도서관과 함께 읽는다. 아직 반납하지 않았으면 도서관은 없다 */
+	@Query("""
+			select l from Loan l
+			join fetch l.receivedBy
+			left join fetch l.returnedLibrary
+			where l.loanRequestId = :loanRequestId
+			""")
+	Optional<Loan> findWithReceiverAndReturnedLibraryById(Long loanRequestId);
 }

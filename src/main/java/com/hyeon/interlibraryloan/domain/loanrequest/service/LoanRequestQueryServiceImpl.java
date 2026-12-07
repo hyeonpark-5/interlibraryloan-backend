@@ -176,8 +176,8 @@ public class LoanRequestQueryServiceImpl implements LoanRequestQueryService {
 				libraryInfo(request.getBorrowingLibrary()),
 				request.getCreatedAt(),
 				request.getPickupDueDate(),
-				loanRepository.findWithReturnedLibraryById(loanRequestId)
-						.map(LoanRequestQueryServiceImpl::loanInfo).orElse(null),
+				loanRepository.findWithReceiverAndReturnedLibraryById(loanRequestId)
+						.map(loan -> loanInfo(loan, request, actor)).orElse(null),
 				shipmentRepository.findWithLibrariesByLoanRequestId(loanRequestId).stream()
 						.map(LoanRequestQueryServiceImpl::shipmentInfo).toList(),
 				cancellationRepository.findWithReasonByLoanRequestIdIn(List.of(loanRequestId)).stream()
@@ -270,7 +270,6 @@ public class LoanRequestQueryServiceImpl implements LoanRequestQueryService {
 				: new StaffLoanRequestDetail.PatronInfo(null, PatronNameMask.mask(patron.getName()), null, true);
 	}
 
-	/** 신청자 대신 받을 수 있는 가족. 책을 건네는 요청관 사서에게만 보여준다 */
 	/** 신청자가 지금 책을 받을 수 있는가. 요청관 사서가 아니면 null */
 	private Boolean requesterEligible(LoanRequest request, Actor actor, LocalDate today) {
 		if (!Objects.equals(actor.libraryId(), request.getBorrowingLibrary().getId())) {
@@ -280,6 +279,7 @@ public class LoanRequestQueryServiceImpl implements LoanRequestQueryService {
 				request.getLendingLibrary().getId(), today);
 	}
 
+	/** 신청자 대신 받을 수 있는 가족. 책을 건네는 요청관 사서에게만 보여준다 */
 	private List<StaffLoanRequestDetail.FamilyReceiver> familyReceivers(LoanRequest request, Actor actor,
 			LocalDate today, Boolean requesterEligible) {
 		if (requesterEligible == null) {
@@ -299,9 +299,20 @@ public class LoanRequestQueryServiceImpl implements LoanRequestQueryService {
 		return new StaffLoanRequestDetail.LibraryInfo(library.getId(), library.getCode(), library.getName());
 	}
 
-	private static StaffLoanRequestDetail.LoanInfo loanInfo(Loan loan) {
-		return new StaffLoanRequestDetail.LoanInfo(loan.getCheckedOutAt(), loan.getDueDate(), loan.getReturnedAt(),
+	private static StaffLoanRequestDetail.LoanInfo loanInfo(Loan loan, LoanRequest request, Actor actor) {
+		return new StaffLoanRequestDetail.LoanInfo(receiverInfo(loan, request, actor), loan.getCheckedOutAt(),
+				loan.getDueDate(), loan.getReturnedAt(),
 				loan.getReturnedLibrary() == null ? null : loan.getReturnedLibrary().getName());
+	}
+
+	/** 받아간 사람의 이름은 신청자 이름과 같은 기준으로 가린다. 요청관 사서에게만 그대로 보여준다 */
+	private static StaffLoanRequestDetail.ReceiverInfo receiverInfo(Loan loan, LoanRequest request, Actor actor) {
+		Patron receiver = loan.getReceivedBy();
+		boolean requester = Objects.equals(receiver.getId(), request.getPatron().getId());
+		boolean borrowingSide = Objects.equals(actor.libraryId(), request.getBorrowingLibrary().getId());
+		return borrowingSide
+				? new StaffLoanRequestDetail.ReceiverInfo(receiver.getName(), requester, false)
+				: new StaffLoanRequestDetail.ReceiverInfo(PatronNameMask.mask(receiver.getName()), requester, true);
 	}
 
 	private static StaffLoanRequestDetail.ShipmentInfo shipmentInfo(Shipment shipment) {

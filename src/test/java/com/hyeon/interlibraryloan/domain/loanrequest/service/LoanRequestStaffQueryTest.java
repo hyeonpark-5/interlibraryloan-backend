@@ -257,6 +257,25 @@ class LoanRequestStaffQueryTest extends LoanRequestFlowTestSupport {
 		}
 
 		@Test
+		@DisplayName("BR-16 가족이 대신 받으면 대출 기록에 그 가족이 받은 사람으로 나온다")
+		void familyReceived() {
+			Patron family = familyMember("MT-FAM-1", "가족하나", PatronStatus.ACTIVE);
+			ship();
+			arrive();
+			pickupService.checkOut(new CheckOutLoanCommand(requestId, family.getId()), borrowingLibrarian);
+
+			StaffLoanRequestDetail.ReceiverInfo seenByBorrowing = detailFor(borrowingLibrarian).loan().receivedBy();
+			assertThat(seenByBorrowing.name()).isEqualTo("가족하나");
+			assertThat(seenByBorrowing.requester()).isFalse();
+			assertThat(seenByBorrowing.masked()).isFalse();
+
+			StaffLoanRequestDetail.ReceiverInfo seenByLending = detailFor(lendingLibrarian).loan().receivedBy();
+			assertThat(seenByLending.name()).isEqualTo("가**나");
+			assertThat(seenByLending.requester()).isFalse();
+			assertThat(seenByLending.masked()).isTrue();
+		}
+
+		@Test
 		@DisplayName("제공관과 그 밖의 도서관 사서에게는 가족을 보여주지 않는다")
 		void othersDoNotSeeFamily() {
 			familyMember("MT-FAM-1", "가족하나", PatronStatus.ACTIVE);
@@ -373,6 +392,10 @@ class LoanRequestStaffQueryTest extends LoanRequestFlowTestSupport {
 			checkOut();
 			StaffLoanRequestDetail onLoan = detailFor(lendingLibrarian);
 			assertThat(onLoan.loan().dueDate()).isEqualTo(LocalDate.of(2098, 6, 16));
+			assertThat(onLoan.loan().receivedBy())
+					.isEqualTo(new StaffLoanRequestDetail.ReceiverInfo("테****자", true, true));
+			assertThat(detailFor(borrowingLibrarian).loan().receivedBy())
+					.isEqualTo(new StaffLoanRequestDetail.ReceiverInfo("테스트이용자", true, false));
 			assertThat(onLoan.loan().returnedAt()).isNull();
 			assertThat(onLoan.loan().returnedLibraryName()).isNull();
 
