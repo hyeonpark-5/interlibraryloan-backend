@@ -22,6 +22,7 @@ import com.hyeon.interlibraryloan.domain.restriction.type.RestrictionReason;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -158,6 +159,31 @@ class PatronRestrictionRepositoryTest {
 				.isFalse();
 		assertThat(restrictionRepository.existsActiveAtLibrary(patron.getId(), jeongdok.getId(), FIRST_DAY))
 				.isFalse();
+	}
+
+	@Test
+	@DisplayName("그날 걸려 있는 제한을 도서관과 함께 모두 읽는다. 먼저 풀리는 것부터 나오고 기간 밖의 것은 빠진다")
+	void activeRestrictionsWithLibrary() {
+		// given: 정독도서관 연체 제한(13일~15일), 모든 도서관 미수령 제한(13일~14일)
+		PatronRestriction overdue = savedOverdue();
+		PatronRestriction unclaimed = restrictionRepository.saveAndFlush(PatronRestriction.unclaimed(
+				patron, loanRequest.getId(), FIRST_DAY, LAST_DAY.minusDays(1), NOW));
+		Patron other = patronRepository.save(MemberFixtures.activePatron(gangnam, "RES-0002"));
+		entityManager.clear();
+
+		// when
+		List<PatronRestriction> onFirstDay = restrictionRepository.findActiveWithLibrary(patron.getId(), FIRST_DAY);
+
+		// then
+		assertThat(onFirstDay).extracting(PatronRestriction::getId)
+				.containsExactly(unclaimed.getId(), overdue.getId());
+		assertThat(onFirstDay.get(0).getLibrary()).isNull();
+		assertThat(onFirstDay.get(1).getLibrary().getName()).isEqualTo(jeongdok.getName());
+		assertThat(restrictionRepository.findActiveWithLibrary(patron.getId(), LAST_DAY))
+				.extracting(PatronRestriction::getId).containsExactly(overdue.getId());
+		assertThat(restrictionRepository.findActiveWithLibrary(patron.getId(), FIRST_DAY.minusDays(1))).isEmpty();
+		assertThat(restrictionRepository.findActiveWithLibrary(patron.getId(), LAST_DAY.plusDays(1))).isEmpty();
+		assertThat(restrictionRepository.findActiveWithLibrary(other.getId(), FIRST_DAY)).isEmpty();
 	}
 
 	@Test

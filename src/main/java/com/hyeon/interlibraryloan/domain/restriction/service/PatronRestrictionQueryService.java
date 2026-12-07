@@ -1,6 +1,8 @@
 package com.hyeon.interlibraryloan.domain.restriction.service;
 
+import com.hyeon.interlibraryloan.domain.restriction.vo.ActiveRestriction;
 import java.time.LocalDate;
+import java.util.List;
 
 /**
  * 이용 제한 조회. 다른 기능이 판단에 쓰는 조회라 행위자를 받지 않는다.
@@ -25,4 +27,10 @@ public interface PatronRestrictionQueryService {
 	 * @param lendingLibraryId 받으려는 책을 가진 도서관
 	 */
 	boolean isRestrictedFromReceiving(Long patronId, Long lendingLibraryId, LocalDate today);
+
+	/**
+	 * 그날 이용자에게 걸려 있는 제한 모두. 제한 첫날과 마지막 날을 포함한다. 먼저 풀리는 것부터 나온다.
+	 * 반납하지 않은 연체는 여기에 없다. 연체 제한은 반납할 때 생긴다.
+	 */
+	List<ActiveRestriction> activeRestrictions(Long patronId, LocalDate today);
 }

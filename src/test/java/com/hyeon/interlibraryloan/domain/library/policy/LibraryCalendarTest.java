@@ -3,6 +3,7 @@ package com.hyeon.interlibraryloan.domain.library.policy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.hyeon.interlibraryloan.domain.library.type.ClosureReason;
 import com.hyeon.interlibraryloan.domain.library.vo.RegularClosureRule;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
@@ -216,6 +217,67 @@ class LibraryCalendarTest {
 
 			assertThatThrownBy(() -> neverOpen.firstOpenDayOnOrAfter(date("2026-12-01")))
 					.isInstanceOf(IllegalStateException.class);
+		}
+	}
+
+	@Nested
+	@DisplayName("쉬는 이유")
+	class ClosureReasonOn {
+
+		@Test
+		@DisplayName("여는 날에는 이유가 없다")
+		void openDay() {
+			assertThat(gangnam.closureReasonOn(date("2026-12-01"))).isEmpty();
+		}
+
+		@Test
+		@DisplayName("정기 휴관일과 공휴일을 구분해 알려준다")
+		void regularOrHoliday() {
+			assertThat(gangnam.closureReasonOn(date("2026-12-02"))).contains(ClosureReason.REGULAR_CLOSURE);
+			assertThat(gangnam.closureReasonOn(CHRISTMAS)).contains(ClosureReason.PUBLIC_HOLIDAY);
+		}
+
+		@Test
+		@DisplayName("공휴일이 정기 휴관일과 겹치면 공휴일로 본다")
+		void holidayWins() {
+			// 12월 16일은 셋째 수요일이다
+			LibraryCalendar calendar = new LibraryCalendar(FIRST_AND_THIRD_WEDNESDAY, List.of(date("2026-12-16")));
+
+			assertThat(calendar.closureReasonOn(date("2026-12-16"))).contains(ClosureReason.PUBLIC_HOLIDAY);
+		}
+	}
+
+	@Nested
+	@DisplayName("다음 쉬는 날")
+	class FirstClosedDayAfter {
+
+		@Test
+		@DisplayName("그날 뒤 처음 오는 정기 휴관일이나 공휴일이다")
+		void nextClosedDay() {
+			assertThat(gangnam.firstClosedDayAfter(date("2026-12-03"))).contains(date("2026-12-16"));
+			// 16일 뒤로는 정기 휴관일(1월 6일)보다 공휴일(25일)이 먼저 온다
+			assertThat(gangnam.firstClosedDayAfter(date("2026-12-17"))).contains(CHRISTMAS);
+		}
+
+		@Test
+		@DisplayName("그날이 쉬는 날이어도 그날은 세지 않고 그다음 쉬는 날을 알려준다")
+		void todayIsNotCounted() {
+			assertThat(gangnam.firstClosedDayAfter(date("2026-12-02"))).contains(date("2026-12-16"));
+		}
+
+		@Test
+		@DisplayName("달이 바뀌어도 찾는다")
+		void acrossMonths() {
+			// 12월 25일 뒤: 1월 1일 공휴일
+			assertThat(gangnam.firstClosedDayAfter(CHRISTMAS)).contains(NEW_YEAR);
+			// 1월 1일 뒤: 1월의 첫째 수요일인 6일
+			assertThat(gangnam.firstClosedDayAfter(NEW_YEAR)).contains(date("2027-01-06"));
+		}
+
+		@Test
+		@DisplayName("휴관 규칙도 공휴일도 없으면 비어 있다")
+		void never() {
+			assertThat(alwaysOpen.firstClosedDayAfter(date("2026-12-01"))).isEmpty();
 		}
 	}
 }

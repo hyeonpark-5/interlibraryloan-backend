@@ -7,11 +7,16 @@ import com.hyeon.interlibraryloan.domain.library.policy.LibraryCalendar;
 import com.hyeon.interlibraryloan.domain.library.repository.LibraryPolicyRepository;
 import com.hyeon.interlibraryloan.domain.library.repository.LibraryRegularClosureRepository;
 import com.hyeon.interlibraryloan.domain.library.repository.PublicHolidayRepository;
+import com.hyeon.interlibraryloan.domain.library.type.ClosureReason;
+import com.hyeon.interlibraryloan.domain.library.vo.LibraryDayInfo;
 import com.hyeon.interlibraryloan.domain.library.vo.RegularClosureRule;
 import java.time.LocalDate;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -48,6 +53,30 @@ public class LibraryCalendarServiceImpl implements LibraryCalendarService {
 		Objects.requireNonNull(checkedOutOn, "checkedOutOn");
 		int days = policyOf(libraryId).getLoanDays();
 		return calendarOf(libraryId, checkedOutOn, days).plusDaysRollingToOpenDay(checkedOutOn, days);
+	}
+
+	@Override
+	public LibraryDayInfo dayInfo(Long libraryId, LocalDate date) {
+		Objects.requireNonNull(libraryId, "libraryId");
+		Objects.requireNonNull(date, "date");
+		List<RegularClosureRule> rules = regularClosureRepository.findByLibraryId(libraryId).stream()
+				.map(LibraryRegularClosure::toRule)
+				.sorted(Comparator.comparingInt(RegularClosureRule::weekOfMonth)
+						.thenComparing(RegularClosureRule::dayOfWeek))
+				.toList();
+		Map<LocalDate, String> holidayNames = publicHolidayRepository
+				.findByHolidayDateBetween(date, date.plusYears(HOLIDAY_LOOKAHEAD_YEARS)).stream()
+				.collect(Collectors.toMap(PublicHoliday::getHolidayDate, PublicHoliday::getName));
+		LibraryCalendar calendar = new LibraryCalendar(rules, holidayNames.keySet());
+
+		ClosureReason reason = calendar.closureReasonOn(date).orElse(null);
+		return new LibraryDayInfo(
+				date,
+				reason == null,
+				reason,
+				reason == ClosureReason.PUBLIC_HOLIDAY ? holidayNames.get(date) : null,
+				calendar.firstClosedDayAfter(date).orElse(null),
+				rules);
 	}
 
 	private LibraryCalendar calendarOf(Long libraryId, LocalDate from, int days) {

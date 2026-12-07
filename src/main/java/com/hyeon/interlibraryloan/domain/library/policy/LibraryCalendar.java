@@ -1,9 +1,11 @@
 package com.hyeon.interlibraryloan.domain.library.policy;
 
+import com.hyeon.interlibraryloan.domain.library.type.ClosureReason;
 import com.hyeon.interlibraryloan.domain.library.vo.RegularClosureRule;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -19,7 +21,7 @@ import java.util.Set;
  */
 public final class LibraryCalendar {
 
-	/** 이만큼 넘겨도 여는 날이 없으면 휴관 규칙이 잘못된 것으로 본다 */
+	/** 이만큼 넘겨도 여는 날이 없으면 휴관 규칙이 잘못된 것으로 본다. 다음 휴관일도 이만큼까지만 찾는다 */
 	private static final int MAX_CLOSED_RUN_DAYS = 366;
 
 	private final Set<RegularClosureRule> regularClosures;
@@ -35,11 +37,38 @@ public final class LibraryCalendar {
 
 	/** 그날 도서관이 여는가 */
 	public boolean isOpen(LocalDate date) {
+		return closureReasonOn(date).isEmpty();
+	}
+
+	/**
+	 * 그날 쉬는 이유. 여는 날이면 비어 있다.
+	 * 공휴일이 정기 휴관일과 겹치면 공휴일로 본다. 모든 도서관이 쉬는 날이라 이용자에게 더 알기 쉽다.
+	 */
+	public Optional<ClosureReason> closureReasonOn(LocalDate date) {
 		Objects.requireNonNull(date, "date");
 		if (holidays.contains(date)) {
-			return false;
+			return Optional.of(ClosureReason.PUBLIC_HOLIDAY);
 		}
-		return regularClosures.stream().noneMatch(rule -> rule.matches(date));
+		if (regularClosures.stream().anyMatch(rule -> rule.matches(date))) {
+			return Optional.of(ClosureReason.REGULAR_CLOSURE);
+		}
+		return Optional.empty();
+	}
+
+	/**
+	 * 그날 뒤 처음 쉬는 날. 그날은 보지 않고 다음 날부터 찾는다.
+	 * 한 해를 넘겨도 쉬는 날이 없으면 비어 있다. 정기 휴관 규칙이 없고 그 사이 공휴일도 없는 경우다.
+	 */
+	public Optional<LocalDate> firstClosedDayAfter(LocalDate date) {
+		Objects.requireNonNull(date, "date");
+		LocalDate candidate = date.plusDays(1);
+		for (int looked = 0; looked < MAX_CLOSED_RUN_DAYS; looked++) {
+			if (!isOpen(candidate)) {
+				return Optional.of(candidate);
+			}
+			candidate = candidate.plusDays(1);
+		}
+		return Optional.empty();
 	}
 
 	/**

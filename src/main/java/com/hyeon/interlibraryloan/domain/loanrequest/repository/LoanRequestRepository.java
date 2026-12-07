@@ -64,6 +64,19 @@ public interface LoanRequestRepository extends JpaRepository<LoanRequest, Long> 
 	Page<LoanRequest> findPageByPatronIdAndStatusIn(Long patronId, Collection<LoanRequestStatus> statuses,
 			Pageable pageable);
 
+	/**
+	 * 이용자의 이 상태들 중 하나인 요청 모두. 서지와 제공관을 함께 읽는다. 먼저 신청한 것부터 나온다.
+	 * 진행 중인 요청은 동시 진행 한도만큼만 있어서 쪽을 나누지 않는다.
+	 */
+	@Query("""
+			select r from LoanRequest r
+			join fetch r.bibRecord
+			join fetch r.lendingLibrary
+			where r.patron.id = :patronId and r.status in :statuses
+			order by r.id
+			""")
+	List<LoanRequest> findWithBookByPatronIdAndStatusIn(Long patronId, Collection<LoanRequestStatus> statuses);
+
 	/** 사서 목록. 우리 도서관이 제공관인 요청 한 쪽. 제공관과 상태 인덱스를 탄다 */
 	@Query(value = """
 			select r from LoanRequest r
