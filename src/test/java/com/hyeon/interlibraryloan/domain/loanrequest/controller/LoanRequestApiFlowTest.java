@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.hyeon.interlibraryloan.EventListenerAwait;
 import com.hyeon.interlibraryloan.TestcontainersConfiguration;
 import com.hyeon.interlibraryloan.domain.book.entity.BibRecord;
 import com.hyeon.interlibraryloan.domain.book.entity.MaterialType;
@@ -27,6 +28,7 @@ import com.hyeon.interlibraryloan.domain.member.repository.PatronRepository;
 import com.hyeon.interlibraryloan.domain.member.repository.StaffRepository;
 import com.hyeon.interlibraryloan.domain.member.type.UserRole;
 import com.jayway.jsonpath.JsonPath;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
@@ -39,6 +41,8 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.kafka.config.KafkaListenerEndpointRegistry;
+import org.springframework.kafka.core.KafkaAdmin;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -63,6 +67,12 @@ class LoanRequestApiFlowTest {
 
 	@Autowired
 	MockMvc mockMvc;
+
+	@Autowired
+	KafkaListenerEndpointRegistry listenerRegistry;
+
+	@Autowired
+	KafkaAdmin kafkaAdmin;
 
 	@Autowired
 	JdbcTemplate jdbcTemplate;
@@ -127,6 +137,7 @@ class LoanRequestApiFlowTest {
 	@AfterEach
 	void cleanUp() {
 		clock.reset();
+		EventListenerAwait.untilCaughtUp(listenerRegistry, kafkaAdmin, Duration.ofSeconds(30));
 		String requests = "select r.id from loan_request r join item i on i.id = r.item_id where i.barcode = '"
 				+ BARCODE + "'";
 		for (String table : List.of("loan", "shipment", "loan_request_cancellation", "loan_request_history",

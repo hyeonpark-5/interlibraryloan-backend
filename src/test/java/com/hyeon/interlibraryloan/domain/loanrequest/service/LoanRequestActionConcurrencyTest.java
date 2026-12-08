@@ -2,6 +2,7 @@ package com.hyeon.interlibraryloan.domain.loanrequest.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.hyeon.interlibraryloan.EventListenerAwait;
 import com.hyeon.interlibraryloan.TestcontainersConfiguration;
 import com.hyeon.interlibraryloan.domain.book.entity.BibRecord;
 import com.hyeon.interlibraryloan.domain.book.entity.MaterialType;
@@ -25,6 +26,7 @@ import com.hyeon.interlibraryloan.domain.member.repository.AppUserRepository;
 import com.hyeon.interlibraryloan.domain.member.repository.PatronRepository;
 import com.hyeon.interlibraryloan.domain.member.type.UserRole;
 import com.hyeon.interlibraryloan.global.common.Actor;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -43,6 +45,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.kafka.config.KafkaListenerEndpointRegistry;
+import org.springframework.kafka.core.KafkaAdmin;
 
 /**
  * 신청 뒤의 행동이 같은 요청에 동시에 들어올 때. 실제로 스레드 두 개를 한꺼번에 출발시킨다.
@@ -93,6 +97,12 @@ class LoanRequestActionConcurrencyTest {
 	MaterialTypeRepository materialTypeRepository;
 
 	@Autowired
+	KafkaListenerEndpointRegistry listenerRegistry;
+
+	@Autowired
+	KafkaAdmin kafkaAdmin;
+
+	@Autowired
 	JdbcTemplate jdbcTemplate;
 
 	@Autowired
@@ -131,6 +141,7 @@ class LoanRequestActionConcurrencyTest {
 	@AfterEach
 	void cleanUp() {
 		clock.reset();
+		EventListenerAwait.untilCaughtUp(listenerRegistry, kafkaAdmin, Duration.ofSeconds(30));
 		String requests = "select r.id from loan_request r join item i on i.id = r.item_id where i.barcode = '"
 				+ BARCODE + "'";
 		for (String table : List.of("loan", "shipment", "loan_request_cancellation", "loan_request_history",

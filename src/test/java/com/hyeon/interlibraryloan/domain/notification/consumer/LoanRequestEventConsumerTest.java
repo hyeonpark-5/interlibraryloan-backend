@@ -8,6 +8,7 @@ import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
+import com.hyeon.interlibraryloan.EventListenerAwait;
 import com.hyeon.interlibraryloan.TestcontainersConfiguration;
 import com.hyeon.interlibraryloan.domain.book.entity.BibRecord;
 import com.hyeon.interlibraryloan.domain.book.entity.MaterialType;
@@ -32,8 +33,8 @@ import com.hyeon.interlibraryloan.domain.member.repository.AppUserRepository;
 import com.hyeon.interlibraryloan.domain.member.repository.PatronRepository;
 import com.hyeon.interlibraryloan.domain.member.type.UserRole;
 import com.hyeon.interlibraryloan.domain.notification.service.LoanRequestNotificationService;
-import com.hyeon.interlibraryloan.global.config.LoanRequestEventProperties;
 import com.hyeon.interlibraryloan.global.common.Actor;
+import com.hyeon.interlibraryloan.global.config.LoanRequestEventProperties;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -45,6 +46,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.kafka.config.KafkaListenerEndpointRegistry;
+import org.springframework.kafka.core.KafkaAdmin;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 /**
@@ -93,6 +96,12 @@ class LoanRequestEventConsumerTest {
 	MaterialTypeRepository materialTypeRepository;
 
 	@Autowired
+	KafkaListenerEndpointRegistry listenerRegistry;
+
+	@Autowired
+	KafkaAdmin kafkaAdmin;
+
+	@Autowired
 	JdbcTemplate jdbcTemplate;
 
 	@Autowired
@@ -124,6 +133,7 @@ class LoanRequestEventConsumerTest {
 
 	@AfterEach
 	void cleanUp() {
+		EventListenerAwait.untilCaughtUp(listenerRegistry, kafkaAdmin, Duration.ofSeconds(30));
 		String requests = "select r.id from loan_request r join item i on i.id = r.item_id where i.barcode = '"
 				+ BARCODE + "'";
 		for (String table : List.of("loan", "shipment", "loan_request_cancellation", "loan_request_history",
