@@ -5,6 +5,13 @@ spring:
     hibernate:
       ddl-auto: validate
     open-in-view: false
+  cache:
+    type: caffeine
+    cache-names: actors
+    caffeine:
+      # 계정으로 찾은 행위자를 1분 동안 기억한다. 그동안에는 계정을 막거나 소속을 바꿔도 반영되지 않는다.
+      # 기억해 두지 않으면 요청마다 행위자를 찾느라 DB 연결을 한 번 더 얻는다
+      spec: maximumSize=10000,expireAfterWrite=1m
   kafka:
     # Kafka 주소. 따로 정하지 않으면 compose.yaml로 띄운 한 대에 붙는다
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
