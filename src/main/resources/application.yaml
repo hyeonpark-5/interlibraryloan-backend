@@ -22,7 +22,7 @@ spring:
       # 이벤트를 JSON으로 싣는다
       value-serializer: org.springframework.kafka.support.serializer.JacksonJsonSerializer
       properties:
-        # Kafka에 닿지 못할 때 내보내기를 포기하기까지 기다리는 시간. 이 시간만큼 본래 요청의 응답이 늦어진다
+        # Kafka에 닿지 못할 때 내보내기를 포기하기까지 기다리는 시간
         max.block.ms: 3000
     consumer:
       # 받는 쪽이 처음 붙을 때 토픽의 맨 앞부터 읽는다. 붙기 전에 쌓인 이벤트를 놓치지 않기 위해서다
@@ -49,6 +49,14 @@ app:
     max-attempts: 3
     # 실패한 뒤 다시 해 보기까지 두는 사이
     retry-interval: 1s
+    # 적어 둔 이벤트를 Kafka로 내보내는 스케줄러
+    outbox:
+      # 한 번 돈 뒤 다음에 돌기까지 쉬는 시간. 알림은 길어야 이만큼 더 늦어진다
+      poll-interval: 100ms
+      # 한 번에 읽어 내보내는 줄 수
+      batch-size: 100
+      # 이벤트 하나를 내보내고 Kafka가 받았다고 답하기까지 기다리는 시간
+      send-timeout: 5s
   family:
     # 한 가족에 묶을 수 있는 최대 인원. 실수로 너무 많은 사람을 묶는 일을 막는 값이다
     max-members: 10

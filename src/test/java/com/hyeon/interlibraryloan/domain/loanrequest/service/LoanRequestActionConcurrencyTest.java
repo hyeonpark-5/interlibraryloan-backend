@@ -141,7 +141,7 @@ class LoanRequestActionConcurrencyTest {
 	@AfterEach
 	void cleanUp() {
 		clock.reset();
-		EventListenerAwait.untilCaughtUp(listenerRegistry, kafkaAdmin, Duration.ofSeconds(30));
+		EventListenerAwait.untilCaughtUp(jdbcTemplate, listenerRegistry, kafkaAdmin, Duration.ofSeconds(30));
 		String requests = "select r.id from loan_request r join item i on i.id = r.item_id where i.barcode = '"
 				+ BARCODE + "'";
 		for (String table : List.of("loan", "shipment", "loan_request_cancellation", "loan_request_history",

@@ -26,7 +26,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 요청 이벤트가 내보낼 줄로 적히는 때.
  * <p>
  * 커밋과 롤백을 실제로 일으켜야 해서 테스트에 트랜잭션을 걸지 않고, 필요한 곳에서 직접 연다.
- * 커밋된 줄은 테스트가 끝나면 지운다.
+ * 커밋된 줄은 스케줄러가 곧 내보내므로, 내보냈는지는 여기서 보지 않는다. 테스트가 끝나면 줄을 지운다.
  */
 @SpringBootTest
 @Import(TestcontainersConfiguration.class)
@@ -58,7 +58,7 @@ class LoanRequestEventOutboxWriterTest {
 	}
 
 	@Test
-	@DisplayName("일을 한 트랜잭션이 커밋되면 이벤트가 아직 내보내지 않은 줄로 남는다")
+	@DisplayName("일을 한 트랜잭션이 커밋되면 이벤트가 내보낼 줄로 남는다")
 	void writtenWithCommit() {
 		// given
 		LoanRequestEvent event = anyEvent(LoanRequestEventType.ARRIVED);
@@ -70,7 +70,6 @@ class LoanRequestEventOutboxWriterTest {
 		// then
 		LoanRequestEventOutbox row = outboxRepository.findByEventId(event.eventId()).orElseThrow();
 		assertThat(row.toEvent()).isEqualTo(event);
-		assertThat(row.isPublished()).isFalse();
 		assertThat(row.getCreatedAt()).isBetween(before.minusSeconds(1), Instant.now().plusSeconds(1));
 	}
 
@@ -116,11 +115,12 @@ class LoanRequestEventOutboxWriterTest {
 	}
 
 	@Test
-	@DisplayName("내보낸 것으로 표시하면 처음 표시한 시각이 남는다")
+	@DisplayName("처음에는 내보내지 않은 줄이고, 내보낸 것으로 표시하면 처음 표시한 시각이 남는다")
 	void markPublishedKeepsFirstTime() {
 		// given
 		LoanRequestEventOutbox row = LoanRequestEventOutbox.of(anyEvent(LoanRequestEventType.ARRIVED), OCCURRED_AT);
 		Instant first = OCCURRED_AT.plusSeconds(1);
+		assertThat(row.isPublished()).isFalse();
 
 		// when
 		row.markPublished(first);
