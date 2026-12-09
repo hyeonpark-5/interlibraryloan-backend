@@ -13,9 +13,9 @@ public interface LoanRequestEventOutboxRepository extends JpaRepository<LoanRequ
 	Optional<LoanRequestEventOutbox> findByEventId(UUID eventId);
 
 	/**
-	 * 아직 내보내지 않은 줄을 적힌 순서대로 읽으면서 잠근다.
+	 * 아직 발행하지 않은 행을 저장된 순서대로 읽으면서 잠근다.
 	 * <p>
-	 * 다른 서버의 스케줄러가 이미 잠근 줄은 기다리지 않고 건너뛴다. 그래서 서버가 여럿이어도 같은 줄을 함께 잡지 않는다.
+	 * 다른 서버의 스케줄러가 이미 잠근 행은 기다리지 않고 건너뛴다. 그래서 서버가 여럿이어도 같은 행을 함께 잡지 않는다.
 	 * 잠금은 트랜잭션이 끝날 때 풀리므로 트랜잭션 안에서 불러야 한다.
 	 */
 	@Query(value = """

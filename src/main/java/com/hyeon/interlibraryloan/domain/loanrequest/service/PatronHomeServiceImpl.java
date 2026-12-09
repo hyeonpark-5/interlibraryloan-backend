@@ -106,7 +106,7 @@ public class PatronHomeServiceImpl implements PatronHomeService {
 		return new PatronHomeResponse.RequestLimit(activeCount, limit, activeCount >= limit);
 	}
 
-	/** 진행 중인 단계마다 한 줄씩. 그 단계의 요청이 없어도 0건으로 넣는다 */
+	/** 진행 중인 단계마다 하나씩. 그 단계의 요청이 없어도 0건으로 넣는다 */
 	private static List<PatronHomeResponse.StageCount> stageCounts(List<ActiveRequest> active) {
 		Map<PatronStage, Long> counts = active.stream()
 				.collect(Collectors.groupingBy(request -> PatronStage.of(request.status(), null),

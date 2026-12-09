@@ -36,7 +36,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.kafka.KafkaContainer;
 
 /**
- * 적어 둔 요청 이벤트가 Kafka에 실리는 때와 모양.
+ * 아웃박스에 저장한 요청 이벤트가 Kafka에 실리는 때와 모양.
  * <p>
  * 스케줄러는 실제처럼 뒤에서 주기마다 돈다. 그래서 테스트는 스케줄러를 직접 부르지 않고, 조금 뒤에 실렸는지를 기다려서 본다.
  * 커밋과 롤백을 실제로 일으켜야 해서 테스트에 트랜잭션을 걸지 않고, 필요한 곳에서 직접 연다.
@@ -77,7 +77,7 @@ class LoanRequestEventOutboxPublisherTest {
 		return event;
 	}
 
-	/** 앱이 쓰는 것과 같은 모양(문자열 키, 아무 값)으로 본 내보내는 도구 */
+	/** 앱이 쓰는 것과 같은 타입(문자열 키, 아무 값)으로 본 KafkaTemplate */
 	@SuppressWarnings("unchecked")
 	private KafkaTemplate<String, Object> stringKeyed() {
 		return (KafkaTemplate<String, Object>) kafkaTemplate;
@@ -122,7 +122,7 @@ class LoanRequestEventOutboxPublisherTest {
 	}
 
 	@Test
-	@DisplayName("일을 한 트랜잭션이 커밋되면 조금 뒤에 이벤트가 요청 식별자를 키로 해서 JSON으로 실리고, 줄은 내보낸 것으로 표시된다")
+	@DisplayName("일을 한 트랜잭션이 커밋되면 조금 뒤에 이벤트가 요청 식별자를 키로 해서 JSON으로 실리고, 행은 발행한 것으로 표시된다")
 	void publishedAfterCommit() {
 		// given
 		LoanRequestEvent event = anyEvent(LoanRequestEventType.ARRIVED);
@@ -158,9 +158,9 @@ class LoanRequestEventOutboxPublisherTest {
 	}
 
 	@Test
-	@DisplayName("묶음의 뒤쪽 이벤트가 실패하면 앞쪽 이벤트도 전해지지 않고 둘 다 줄로 남는다. 다시 발행할 수 있게 되면 둘 다 한 번씩 전해진다")
+	@DisplayName("배치의 뒤쪽 이벤트가 실패하면 앞쪽 이벤트도 전해지지 않고 둘 다 행으로 남는다. 다시 발행할 수 있게 되면 둘 다 한 번씩 전해진다")
 	void batchIsAllOrNothing() {
-		// given: 한 묶음으로 읽히도록 두 이벤트를 한 트랜잭션에서 적는다. 뒤의 이벤트만 발행이 실패한다
+		// given: 한 배치로 읽히도록 두 이벤트를 한 트랜잭션에서 저장한다. 뒤의 이벤트만 발행이 실패한다
 		LoanRequestEvent first = anyEvent(LoanRequestEventType.ARRIVED);
 		LoanRequestEvent second = anyEvent(LoanRequestEventType.ARRIVED);
 		willThrow(new IllegalStateException("Kafka 고장")).given(stringKeyed())

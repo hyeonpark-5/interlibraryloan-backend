@@ -23,10 +23,10 @@ import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 요청 이벤트가 내보낼 줄로 적히는 때.
+ * 요청 이벤트가 아웃박스 행으로 저장되는 때.
  * <p>
  * 커밋과 롤백을 실제로 일으켜야 해서 테스트에 트랜잭션을 걸지 않고, 필요한 곳에서 직접 연다.
- * 커밋된 줄은 스케줄러가 곧 내보내므로, 내보냈는지는 여기서 보지 않는다. 테스트가 끝나면 줄을 지운다.
+ * 커밋된 행은 스케줄러가 곧 발행하므로, 발행했는지는 여기서 보지 않는다. 테스트가 끝나면 행을 지운다.
  */
 @SpringBootTest
 @Import(TestcontainersConfiguration.class)
@@ -58,7 +58,7 @@ class LoanRequestEventOutboxWriterTest {
 	}
 
 	@Test
-	@DisplayName("일을 한 트랜잭션이 커밋되면 이벤트가 내보낼 줄로 남는다")
+	@DisplayName("일을 한 트랜잭션이 커밋되면 이벤트가 아웃박스 행으로 남는다")
 	void writtenWithCommit() {
 		// given
 		LoanRequestEvent event = anyEvent(LoanRequestEventType.ARRIVED);
@@ -74,7 +74,7 @@ class LoanRequestEventOutboxWriterTest {
 	}
 
 	@Test
-	@DisplayName("일이 되돌려지면 줄도 남지 않는다")
+	@DisplayName("일이 되돌려지면 행도 남지 않는다")
 	void notWrittenAfterRollback() {
 		// given
 		LoanRequestEvent event = anyEvent(LoanRequestEventType.MARKED_UNFULFILLABLE);
@@ -102,7 +102,7 @@ class LoanRequestEventOutboxWriterTest {
 	}
 
 	@Test
-	@DisplayName("같은 이벤트는 두 줄로 적히지 않는다")
+	@DisplayName("같은 이벤트는 두 행으로 저장되지 않는다")
 	void sameEventTwiceIsRejected() {
 		// given
 		LoanRequestEvent event = anyEvent(LoanRequestEventType.ARRIVED);
@@ -115,7 +115,7 @@ class LoanRequestEventOutboxWriterTest {
 	}
 
 	@Test
-	@DisplayName("처음에는 내보내지 않은 줄이고, 내보낸 것으로 표시하면 처음 표시한 시각이 남는다")
+	@DisplayName("처음에는 발행하지 않은 행이고, 발행한 것으로 표시하면 처음 표시한 시각이 남는다")
 	void markPublishedKeepsFirstTime() {
 		// given
 		LoanRequestEventOutbox row = LoanRequestEventOutbox.of(anyEvent(LoanRequestEventType.ARRIVED), OCCURRED_AT);

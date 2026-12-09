@@ -9,8 +9,8 @@ spring:
     type: caffeine
     cache-names: actors
     caffeine:
-      # 계정으로 찾은 행위자를 1분 동안 기억한다. 그동안에는 계정을 막거나 소속을 바꿔도 반영되지 않는다.
-      # 기억해 두지 않으면 요청마다 행위자를 찾느라 DB 연결을 한 번 더 얻는다
+      # 계정으로 찾은 행위자를 1분 동안 캐시한다. 그동안에는 계정을 막거나 소속을 바꿔도 반영되지 않는다.
+      # 캐시하지 않으면 요청마다 행위자를 찾느라 DB 연결을 한 번 더 얻는다
       spec: maximumSize=10000,expireAfterWrite=1m
   kafka:
     # Kafka 주소. 따로 정하지 않으면 compose.yaml로 띄운 한 대에 붙는다
@@ -19,18 +19,18 @@ spring:
       # 앱이 뜰 때 토픽을 만든다. Kafka가 꺼져 있으면 이만큼만 기다리고 그냥 뜬다
       operation-timeout: 5s
     producer:
-      # 프로듀서를 트랜잭션으로 쓴다. 아웃박스의 한 묶음이 모두 실리거나 하나도 실리지 않게 하기 위해서다.
+      # 프로듀서를 트랜잭션으로 쓴다. 아웃박스의 한 배치가 모두 실리거나 하나도 실리지 않게 하기 위해서다.
       # 서버를 여러 대 띄울 때는 서버마다 다른 값을 줘야 한다. 같으면 서로의 트랜잭션을 끊는다
       transaction-id-prefix: ${KAFKA_TRANSACTION_ID_PREFIX:loan-request-outbox-}
       # 이벤트를 JSON으로 싣는다
       value-serializer: org.springframework.kafka.support.serializer.JacksonJsonSerializer
       properties:
-        # Kafka에 닿지 못할 때 내보내기를 포기하기까지 기다리는 시간
+        # Kafka에 닿지 못할 때 전송을 포기하기까지 기다리는 시간
         max.block.ms: 3000
     consumer:
       # 받는 쪽이 처음 붙을 때 토픽의 맨 앞부터 읽는다. 붙기 전에 쌓인 이벤트를 놓치지 않기 위해서다
       auto-offset-reset: earliest
-      # 커밋된 트랜잭션의 메시지만 읽는다. 중간에 실패해 되돌린 묶음의 메시지는 보지 않는다
+      # 커밋된 트랜잭션의 메시지만 읽는다. 중간에 실패해 되돌린 배치의 메시지는 보지 않는다
       isolation-level: read-committed
       # 읽을 수 없는 메시지가 와도 받는 쪽이 멈추지 않도록 한 겹 감싼다. 실제로 JSON을 푸는 것은 아래의 delegate다
       value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
@@ -54,11 +54,11 @@ app:
     max-attempts: 3
     # 실패한 뒤 다시 해 보기까지 두는 사이
     retry-interval: 1s
-    # 적어 둔 이벤트를 Kafka로 내보내는 스케줄러
+    # 아웃박스에 저장한 이벤트를 Kafka로 발행하는 스케줄러
     outbox:
       # 한 번 돈 뒤 다음에 돌기까지 쉬는 시간. 알림은 길어야 이만큼 더 늦어진다
       poll-interval: 100ms
-      # 한 번에 읽어 Kafka 트랜잭션 하나로 내보내는 줄 수
+      # 한 번에 읽어 Kafka 트랜잭션 하나로 발행하는 행 수
       batch-size: 100
   family:
     # 한 가족에 묶을 수 있는 최대 인원. 실수로 너무 많은 사람을 묶는 일을 막는 값이다

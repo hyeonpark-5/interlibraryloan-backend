@@ -10,9 +10,9 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 요청에 일어난 일을 내보낼 줄로 적어 둔다.
+ * 요청에 일어난 일을 아웃박스 행으로 저장한다.
  * <p>
- * 일을 한 트랜잭션 안에서 바로 적는다. 일이 저장되면 이 줄도 함께 저장되고, 일이 되돌려지면 이 줄도 함께 사라진다.
+ * 일을 한 트랜잭션 안에서 바로 저장한다. 일이 저장되면 이 행도 함께 저장되고, 일이 되돌려지면 이 행도 함께 사라진다.
  * 트랜잭션 없이 불리면 그 약속을 지킬 수 없으므로 적지 않고 실패한다.
  */
 @Component

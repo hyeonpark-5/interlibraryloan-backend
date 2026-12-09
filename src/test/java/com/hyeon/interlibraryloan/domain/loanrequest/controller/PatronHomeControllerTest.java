@@ -52,7 +52,7 @@ class PatronHomeControllerTest {
 	}
 
 	@Test
-	@DisplayName("홈 화면에 필요한 묶음이 모두 정해진 이름으로 나간다")
+	@DisplayName("홈 화면에 필요한 항목이 모두 정해진 이름으로 나간다")
 	void home() throws Exception {
 		// given
 		given(patronHomeService.home(PATRON)).willReturn(new PatronHomeResponse(

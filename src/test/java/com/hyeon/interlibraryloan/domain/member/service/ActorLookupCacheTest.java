@@ -19,9 +19,9 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * 찾은 행위자를 기억해 두는지 본다. 다른 테스트에서는 기억을 꺼 두므로 여기서만 켠다.
+ * 찾은 행위자를 캐시하는지 본다. 다른 테스트에서는 캐시를 꺼 두므로 여기서만 켠다.
  * <p>
- * 기억해 두는 까닭이 DB 연결을 아끼는 것이라, 값이 같은지만 보지 않고 연결을 얻은 횟수를 센다.
+ * 캐시하는 까닭이 DB 연결을 아끼는 것이라, 값이 같은지만 보지 않고 연결을 얻은 횟수를 센다.
  * 테스트를 트랜잭션으로 감싸면 그 트랜잭션이 연결을 쥐고 있어 횟수가 늘지 않으므로 감싸지 않는다.
  * 그래서 넣은 계정은 끝날 때 직접 지운다.
  */
@@ -51,7 +51,7 @@ class ActorLookupCacheTest {
 		jdbcTemplate.update("insert into app_user (id, login_id, role, enabled, created_at, updated_at)"
 				+ " values (?, 'actor-cache-test', 'LIBRARIAN', true, now(), now())", USER_ID);
 		jdbcTemplate.update("insert into staff (user_id, role, name, library_id, created_at, updated_at)"
-				+ " values (?, 'LIBRARIAN', '기억사서', ?, now(), now())", USER_ID, libraryId);
+				+ " values (?, 'LIBRARIAN', '캐시사서', ?, now(), now())", USER_ID, libraryId);
 	}
 
 	@AfterEach
@@ -67,7 +67,7 @@ class ActorLookupCacheTest {
 	}
 
 	@Test
-	@DisplayName("같은 계정을 다시 찾으면 기억해 둔 행위자를 돌려주고 DB 연결을 얻지 않는다")
+	@DisplayName("같은 계정을 다시 찾으면 캐시된 행위자를 돌려주고 DB 연결을 얻지 않는다")
 	void secondLookupUsesNoConnection() {
 		// given
 		long before = acquired();
@@ -86,22 +86,22 @@ class ActorLookupCacheTest {
 	}
 
 	@Test
-	@DisplayName("기억해 둔 동안에는 계정을 막아도 반영되지 않고, 기억이 지워지면 반영된다")
+	@DisplayName("캐시된 동안에는 계정을 막아도 반영되지 않고, 캐시가 비워지면 반영된다")
 	void staleUntilEvicted() {
-		// given: 한 번 찾아 기억시킨 뒤 계정을 막는다
+		// given: 한 번 찾아 캐시한 뒤 계정을 막는다
 		service.actorOf(USER_ID);
 		jdbcTemplate.update("update app_user set enabled = false where id = ?", USER_ID);
 
-		// when, then: 기억해 둔 값이 그대로 나온다
+		// when, then: 캐시된 값이 그대로 나온다
 		assertThat(service.actorOf(USER_ID)).isEqualTo(Actor.librarian(USER_ID, libraryId));
 
-		// when, then: 기억이 지워지면 막힌 계정으로 거절한다
+		// when, then: 캐시가 비워지면 막힌 계정으로 거절한다
 		cacheManager.getCache(CacheConfig.ACTORS).clear();
 		assertThatThrownBy(() -> service.actorOf(USER_ID)).isInstanceOf(UnauthenticatedException.class);
 	}
 
 	@Test
-	@DisplayName("찾지 못한 계정은 기억하지 않는다. 나중에 계정이 생기면 바로 찾는다")
+	@DisplayName("찾지 못한 계정은 캐시하지 않는다. 나중에 계정이 생기면 바로 찾는다")
 	void failureIsNotCached() {
 		// given: 막힌 계정이라 거절된다
 		jdbcTemplate.update("update app_user set enabled = false where id = ?", USER_ID);

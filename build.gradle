@@ -19,7 +19,7 @@ repositories {
 
 dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-actuator'
-	// 자주 묻는 값을 앱 안에 잠깐 기억해 둔다. 기억하는 곳은 Caffeine이다
+	// 자주 묻는 값을 앱 안에 잠깐 캐시한다. 캐시 저장소는 Caffeine이다
 	implementation 'org.springframework.boot:spring-boot-starter-cache'
 	implementation 'com.github.ben-manes.caffeine:caffeine'
 	//implementation 'org.springframework.boot:spring-boot-starter-batch'
