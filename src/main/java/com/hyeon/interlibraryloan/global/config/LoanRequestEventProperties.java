@@ -40,10 +40,9 @@ public record LoanRequestEventProperties(String topic, int partitions, int maxAt
 	 * 적어 둔 이벤트를 Kafka로 내보내는 스케줄러의 설정.
 	 *
 	 * @param pollInterval 한 번 돈 뒤 다음에 돌기까지 쉬는 시간
-	 * @param batchSize    한 번에 읽어 내보내는 줄 수
-	 * @param sendTimeout  이벤트 하나를 내보내고 Kafka가 받았다고 답하기까지 기다리는 시간
+	 * @param batchSize    한 번에 읽어 Kafka 트랜잭션 하나로 내보내는 줄 수
 	 */
-	public record Outbox(Duration pollInterval, int batchSize, Duration sendTimeout) {
+	public record Outbox(Duration pollInterval, int batchSize) {
 
 		public Outbox {
 			if (pollInterval == null || pollInterval.isNegative() || pollInterval.isZero()) {
@@ -53,10 +52,6 @@ public record LoanRequestEventProperties(String topic, int partitions, int maxAt
 			if (batchSize < 1) {
 				throw new IllegalArgumentException(
 						"app.loan-request-event.outbox.batch-size는 1 이상이어야 합니다: " + batchSize);
-			}
-			if (sendTimeout == null || sendTimeout.isNegative() || sendTimeout.isZero()) {
-				throw new IllegalArgumentException(
-						"app.loan-request-event.outbox.send-timeout은 0보다 커야 합니다");
 			}
 		}
 	}

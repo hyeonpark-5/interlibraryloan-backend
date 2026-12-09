@@ -41,6 +41,7 @@ import org.testcontainers.kafka.KafkaContainer;
  * 스케줄러는 실제처럼 뒤에서 주기마다 돈다. 그래서 테스트는 스케줄러를 직접 부르지 않고, 조금 뒤에 실렸는지를 기다려서 본다.
  * 커밋과 롤백을 실제로 일으켜야 해서 테스트에 트랜잭션을 걸지 않고, 필요한 곳에서 직접 연다.
  * 토픽은 다른 테스트와 함께 쓰므로 이 테스트가 보낸 메시지는 키(요청 식별자)로 가려낸다.
+ * 메시지는 컨슈머와 같은 조건으로, 커밋된 트랜잭션의 것만 읽는다.
  */
 @SpringBootTest
 @Import(TestcontainersConfiguration.class)
@@ -102,6 +103,7 @@ class LoanRequestEventOutboxPublisherTest {
 				ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, kafkaContainer.getBootstrapServers(),
 				ConsumerConfig.GROUP_ID_CONFIG, "outbox-test-" + UUID.randomUUID(),
 				ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest",
+				ConsumerConfig.ISOLATION_LEVEL_CONFIG, "read_committed",
 				ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class,
 				ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
 		List<ConsumerRecord<String, String>> found = new ArrayList<>();
@@ -156,26 +158,28 @@ class LoanRequestEventOutboxPublisherTest {
 	}
 
 	@Test
-	@DisplayName("내보내지 못한 이벤트는 줄로 남아 있다가, 다시 내보낼 수 있게 되면 나간다. 그동안 뒤의 이벤트도 앞지르지 않는다")
-	void keptWhileSendFailsAndPublishedLater() {
-		// given: 앞의 이벤트만 내보내기가 실패한다
+	@DisplayName("묶음의 뒤쪽 이벤트가 실패하면 앞쪽 이벤트도 전해지지 않고 둘 다 줄로 남는다. 다시 발행할 수 있게 되면 둘 다 한 번씩 전해진다")
+	void batchIsAllOrNothing() {
+		// given: 한 묶음으로 읽히도록 두 이벤트를 한 트랜잭션에서 적는다. 뒤의 이벤트만 발행이 실패한다
 		LoanRequestEvent first = anyEvent(LoanRequestEventType.ARRIVED);
 		LoanRequestEvent second = anyEvent(LoanRequestEventType.ARRIVED);
 		willThrow(new IllegalStateException("Kafka 고장")).given(stringKeyed())
-				.send(anyString(), eq(String.valueOf(first.loanRequestId())), any());
+				.send(anyString(), eq(String.valueOf(second.loanRequestId())), any());
 
 		// when
-		commit(first);
-		commit(second);
+		transactionTemplate.executeWithoutResult(status -> {
+			eventPublisher.publishEvent(first);
+			eventPublisher.publishEvent(second);
+		});
 
-		// then: 스케줄러가 여러 번 돌 시간을 줘도 둘 다 나가지 않고 남아 있다
+		// then: 스케줄러가 여러 번 돌 시간을 줘도 둘 다 발행되지 않고 남아 있고, 앞의 이벤트도 컨슈머에게 보이지 않는다
 		await().during(Duration.ofSeconds(1)).atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
 			assertThat(rowOf(first).isPublished()).isFalse();
 			assertThat(rowOf(second).isPublished()).isFalse();
 		});
-		assertThat(messagesOf(second.loanRequestId(), Duration.ofSeconds(1))).isEmpty();
+		assertThat(messagesOf(first.loanRequestId(), Duration.ofSeconds(1))).isEmpty();
 
-		// when: 다시 내보낼 수 있게 된다
+		// when: 다시 발행할 수 있게 된다
 		Mockito.reset(kafkaTemplate);
 
 		// then
