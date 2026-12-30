@@ -40,3 +40,9 @@ out/
 src/main/resources/application-local.yaml
 .DS_STORE
 .DS_Store
+
+### 성능 측정 ###
+# 스크립트만 올린다. 로컬 DB에서 뽑은 데이터와 백업, 확인용 SQL은 올리지 않는다
+perf/*.dump
+perf/*.json
+perf/*.sql
